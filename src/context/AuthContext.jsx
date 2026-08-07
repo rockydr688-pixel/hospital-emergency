@@ -12,8 +12,18 @@ export const AuthProvider = ({ children }) => {
     }
   });
 
+  const [driverUser, setDriverUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem('pulse_rescue_driver');
+      return saved ? JSON.parse(saved) : null;
+    } catch (e) {
+      return null;
+    }
+  });
+
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState('login'); // 'login' | 'signup' | 'google' | 'phone'
+  const [driverPortalOpen, setDriverPortalOpen] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -22,6 +32,14 @@ export const AuthProvider = ({ children }) => {
       localStorage.removeItem('pulse_rescue_user');
     }
   }, [user]);
+
+  useEffect(() => {
+    if (driverUser) {
+      localStorage.setItem('pulse_rescue_driver', JSON.stringify(driverUser));
+    } else {
+      localStorage.removeItem('pulse_rescue_driver');
+    }
+  }, [driverUser]);
 
   const loginWithEmail = async (email, password) => {
     try {
@@ -111,9 +129,68 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // Ambulance Driver Registration & Partner Methods
+  const registerDriver = async (driverData) => {
+    try {
+      const res = await fetch('http://localhost:5000/api/driver/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(driverData)
+      });
+      const data = await res.json();
+      if (data.success) {
+        setDriverUser(data.driver);
+        return { success: true, driver: data.driver };
+      }
+    } catch (err) {
+      // Local fallback driver creation
+      const newDriver = {
+        id: 'amb-' + Math.floor(100 + Math.random() * 900),
+        driverName: driverData.driverName || 'Emergency Driver Partner',
+        phone: driverData.phone || '+1 (555) 992-0011',
+        vehicleNo: driverData.vehicleNo || 'EMRG-' + Math.floor(1000 + Math.random() * 9000),
+        type: driverData.type || 'ALS (Advanced Life Support)',
+        typeCode: (driverData.type || 'ALS').split(' ')[0],
+        equipment: driverData.equipment || ['Oxygen Cylinder', 'Defibrillator', 'Stretcher'],
+        lat: driverData.lat || 28.6139,
+        lng: driverData.lng || 77.2090,
+        status: 'AVAILABLE',
+        isOnline: true,
+        rating: 5.0,
+        totalTrips: 0,
+        registeredAt: new Date().toISOString()
+      };
+      setDriverUser(newDriver);
+      return { success: true, driver: newDriver };
+    }
+  };
+
+  const toggleDriverOnline = (isOnline) => {
+    if (driverUser) {
+      const updated = {
+        ...driverUser,
+        isOnline,
+        status: isOnline ? 'AVAILABLE' : 'OFFLINE'
+      };
+      setDriverUser(updated);
+      try {
+        fetch('http://localhost:5000/api/driver/toggle-online', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ driverId: driverUser.id, isOnline })
+        });
+      } catch (e) {}
+    }
+  };
+
   const logout = () => {
     setUser(null);
     localStorage.removeItem('pulse_rescue_user');
+  };
+
+  const logoutDriver = () => {
+    setDriverUser(null);
+    localStorage.removeItem('pulse_rescue_driver');
   };
 
   const openAuthModal = (tab = 'login') => {
@@ -125,20 +202,36 @@ export const AuthProvider = ({ children }) => {
     setAuthModalOpen(false);
   };
 
+  const openDriverPortal = () => {
+    setDriverPortalOpen(true);
+  };
+
+  const closeDriverPortal = () => {
+    setDriverPortalOpen(false);
+  };
+
   return (
     <AuthContext.Provider
       value={{
         user,
+        driverUser,
         isAuthenticated: !!user,
+        isDriverAuthenticated: !!driverUser,
         loginWithEmail,
         loginWithGoogle,
         loginWithPhone,
+        registerDriver,
+        toggleDriverOnline,
         logout,
+        logoutDriver,
         authModalOpen,
         authModalTab,
         setAuthModalTab,
         openAuthModal,
-        closeAuthModal
+        closeAuthModal,
+        driverPortalOpen,
+        openDriverPortal,
+        closeDriverPortal
       }}
     >
       {children}

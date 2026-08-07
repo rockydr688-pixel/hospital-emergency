@@ -7,6 +7,7 @@ import { HospitalLocator } from './components/HospitalLocator';
 import { AmbulanceTracker } from './components/AmbulanceTracker';
 import { SymptomChatbot } from './components/SymptomChatbot';
 import { AuthModal } from './components/AuthModal';
+import { DriverPortalModal } from './components/DriverPortalModal';
 import { EmergencyFirstAidModal } from './components/EmergencyFirstAidModal';
 import { Footer } from './components/Footer';
 import { ShieldAlert, Bot, Ambulance, PhoneCall, CheckCircle2, X } from 'lucide-react';
@@ -121,6 +122,9 @@ function MainAppContent() {
 
       {/* Authentication Modal */}
       <AuthModal />
+
+      {/* Ambulance Driver Partner Portal Modal */}
+      <DriverPortalModal />
 
       {/* First Aid Protocol Modal */}
       <EmergencyFirstAidModal

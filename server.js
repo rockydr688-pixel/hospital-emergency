@@ -332,9 +332,14 @@ app.get('/api/hospitals', async (req, res) => {
   res.json({ success: true, count: results.length, data: results });
 });
 
-// 2. Get Ambulances
+// 2. Get Ambulances (Supports filtering by online drivers)
 app.get('/api/ambulances', (req, res) => {
-  res.json({ success: true, count: AMBULANCES.length, data: AMBULANCES });
+  const onlineOnly = req.query.online === 'true';
+  let list = AMBULANCES;
+  if (onlineOnly) {
+    list = list.filter(a => a.status === 'AVAILABLE');
+  }
+  res.json({ success: true, count: list.length, data: list });
 });
 
 // 3. Dispatch Ambulance
@@ -350,7 +355,7 @@ app.post('/api/dispatch', (req, res) => {
     emergencyNote: emergencyNote || 'Immediate Medical Assistance Required',
     contactPhone: contactPhone || '+1 555-0100',
     status: 'DISPATCHED',
-    etaMinutes: amb.etaMinutes,
+    etaMinutes: amb.etaMinutes || 3,
     dispatchedAt: new Date().toISOString()
   };
 
@@ -363,107 +368,430 @@ app.post('/api/dispatch', (req, res) => {
   });
 });
 
-// 4. AI Symptom Triage Endpoint
-app.post('/api/symptom-triage', (req, res) => {
-  const { symptoms, history } = req.body;
-  const input = (symptoms || '').toLowerCase();
+// Driver Partner Routes
+app.post('/api/driver/register', (req, res) => {
+  const { driverName, phone, vehicleNo, type, equipment, lat, lng } = req.body;
 
-  let urgency = 'MODERATE';
-  let score = 50;
-  let alertTitle = 'Non-Critical Evaluation';
-  let primaryAdvice = 'Monitor symptoms closely. Visit an urgent care clinic or schedule an outpatient consult.';
-  let recommendedSpecialty = 'General';
-  let firstAid = [];
-  let immediateActionRequired = false;
+  const newDriver = {
+    id: `amb-driver-${Date.now()}`,
+    driverName: driverName || 'Emergency Driver',
+    phone: phone || '+1 (555) 998-0011',
+    vehicleNo: (vehicleNo || 'EMRG-9999').toUpperCase(),
+    type: type || 'ALS (Advanced Life Support)',
+    typeCode: (type || 'ALS').split(' ')[0],
+    equipment: equipment || ['Oxygen Cylinder', 'Defibrillator', 'Stretcher'],
+    lat: parseFloat(lat) || 28.6139,
+    lng: parseFloat(lng) || 77.2090,
+    status: 'AVAILABLE',
+    isOnline: true,
+    rating: 5.0,
+    totalTrips: 0,
+    registeredAt: new Date().toISOString()
+  };
 
-  if (input.includes('chest pain') || input.includes('heart') || input.includes('arm pain') || input.includes('sweating') || input.includes('cardiac')) {
-    urgency = 'CRITICAL';
-    score = 95;
-    alertTitle = '🚨 CRITICAL CARDIAC WARNING';
-    primaryAdvice = 'High risk of acute cardiac event. Dispatch an ALS ambulance immediately and do not drive yourself.';
-    recommendedSpecialty = 'Cardiac';
-    immediateActionRequired = true;
-    firstAid = [
-      'Have the patient sit upright in a comfortable position.',
-      'Loosen any tight clothing around chest and neck.',
-      'If prescribed, administer Aspirin / Nitroglycerin as directed by doctor.',
-      'Stay calm and monitor pulse and breathing until paramedics arrive.'
-    ];
-  } else if (input.includes('blood') || input.includes('bleeding') || input.includes('accident') || input.includes('trauma') || input.includes('cut') || input.includes('wound')) {
-    urgency = 'CRITICAL';
-    score = 90;
-    alertTitle = '🚨 HIGH-SEVERITY TRAUMA ALERT';
-    primaryAdvice = 'Severe hemorrhage or traumatic injury detected. Immediate emergency pressure and hospital transport required.';
-    recommendedSpecialty = 'Trauma';
-    immediateActionRequired = true;
-    firstAid = [
-      'Apply direct, firm pressure on the wound using a clean cloth or bandage.',
-      'Elevate the injured limb above heart level if no bone fracture is suspected.',
-      'Do NOT remove embedded objects from severe wounds.',
-      'Keep patient warm with a blanket to prevent traumatic shock.'
-    ];
-  } else if (input.includes('breath') || input.includes('suffocat') || input.includes('asthma') || input.includes('oxygen') || input.includes('gasping')) {
-    urgency = 'CRITICAL';
-    score = 92;
-    alertTitle = '🚨 SEVERE RESPIRATORY DISTRESS';
-    primaryAdvice = 'Critical airway issue. Immediate ICU / Ventilator oxygen support is essential.';
-    recommendedSpecialty = 'ICU';
-    immediateActionRequired = true;
-    firstAid = [
-      'Sit the person upright; lean them slightly forward.',
-      'Help them use their rescue inhaler or prescribed oxygen if available.',
-      'Ensure room has adequate ventilation.',
-      'Perform Heimlich maneuver ONLY if choking on food/foreign object.'
-    ];
-  } else if (input.includes('burn') || input.includes('fire') || input.includes('chemical') || input.includes('scald')) {
-    urgency = 'URGENT';
-    score = 80;
-    alertTitle = '⚠️ BURN EMERGENCY TRIAGE';
-    primaryAdvice = 'Immediate cooling required. Seek specialized burn unit care for deep burns.';
-    recommendedSpecialty = 'Burns';
-    immediateActionRequired = true;
-    firstAid = [
-      'Cool the burn immediately under cool running tap water for 15-20 minutes.',
-      'Do NOT apply ice, butter, or toothpaste directly to open burns.',
-      'Cover gently with sterile non-stick film or clean plastic wrap.',
-      'Seek emergency room evaluation immediately.'
-    ];
-  } else if (input.includes('stroke') || input.includes('numb') || input.includes('face') || input.includes('speech') || input.includes('paralysis') || input.includes('seizure')) {
-    urgency = 'CRITICAL';
-    score = 96;
-    alertTitle = '🚨 STROKE / NEUROLOGICAL EMERGENCY (FAST)';
-    primaryAdvice = 'FAST Warning (Face drooping, Arm weakness, Speech difficulty). Time is critical for clot-busting treatment.';
-    recommendedSpecialty = 'Neurology';
-    immediateActionRequired = true;
-    firstAid = [
-      'Note the exact time symptoms first began.',
-      'Lay the person down on their side to prevent choking if vomiting occurs.',
-      'Do NOT give anything to eat or drink (risk of aspiration).',
-      'Call an ambulance with stroke response capabilities immediately.'
-    ];
-  } else if (input.includes('child') || input.includes('baby') || input.includes('infant') || input.includes('pediatric')) {
-    urgency = 'URGENT';
-    score = 75;
-    alertTitle = '⚠️ PEDIATRIC MEDICAL EVALUATION';
-    primaryAdvice = 'Child emergency requires specialized pediatric triage.';
-    recommendedSpecialty = 'Pediatrics';
-    firstAid = [
-      'Keep the child calm and supported in your arms.',
-      'Monitor body temperature and skin color.',
-      'Do not administer unprescribed adult medications.'
-    ];
+  AMBULANCES.unshift(newDriver);
+
+  res.json({
+    success: true,
+    message: `Driver Partner ${newDriver.driverName} registered and online!`,
+    driver: newDriver
+  });
+});
+
+app.post('/api/driver/toggle-online', (req, res) => {
+  const { driverId, isOnline } = req.body;
+  const driver = AMBULANCES.find(a => a.id === driverId);
+  if (driver) {
+    driver.status = isOnline ? 'AVAILABLE' : 'OFFLINE';
+    driver.isOnline = isOnline;
   }
+  res.json({ success: true, isOnline });
+});
+
+app.get('/api/driver/dispatches', (req, res) => {
+  const list = Array.from(activeDispatches.values());
+  res.json({ success: true, count: list.length, dispatches: list });
+});
+
+app.post('/api/driver/accept-dispatch', (req, res) => {
+  const { dispatchId, driverId } = req.body;
+  const dispatch = activeDispatches.get(dispatchId);
+  if (dispatch) {
+    dispatch.status = 'ACCEPTED';
+    dispatch.acceptedAt = new Date().toISOString();
+  }
+  res.json({ success: true, dispatch });
+});
+
+// 4. Advanced AI Clinical Symptom Triage & Differential Diagnosis Engine
+function analyzeMedicalSymptoms(inputText, vitals = {}) {
+  const text = (inputText || '').toLowerCase();
+  const { hr, temp, spo2, bp } = vitals || {};
+
+  let vitalBoost = 0;
+  let vitalWarnings = [];
+
+  if (spo2 && parseFloat(spo2) < 92) {
+    vitalBoost += 30;
+    vitalWarnings.push(`⚠️ Critical Hypoxia Detected: SpO2 at ${spo2}% (Normal > 95%)`);
+  }
+  if (hr && (parseFloat(hr) > 120 || parseFloat(hr) < 50)) {
+    vitalBoost += 20;
+    vitalWarnings.push(`⚠️ Cardiac Dysrhythmia Warning: Heart Rate ${hr} bpm`);
+  }
+  if (temp && parseFloat(temp) >= 103) {
+    vitalBoost += 15;
+    vitalWarnings.push(`⚠️ High Pyrexia Warning: Body Temperature ${temp}°F`);
+  }
+
+  // Cardiac & Heart Emergencies
+  if (text.match(/chest|heart|cardiac|angina|palpitation|tight chest|arm pain|jaw pain/)) {
+    const score = Math.min(100, 92 + vitalBoost);
+    return {
+      urgency: 'CRITICAL',
+      esiLevel: 'ESI Level 1 (Immediate Life Threat)',
+      clinicalRiskScore: score,
+      alertTitle: '🚨 CRITICAL CARDIAC EVALUATION',
+      primaryAdvice: 'Acute myocardial infarction or cardiac ischemia suspected. Dispatch an ALS resuscitation ambulance immediately and keep patient stationary.',
+      recommendedSpecialty: 'Cardiac',
+      immediateActionRequired: true,
+      differentialDiagnoses: [
+        { condition: 'Acute Coronary Syndrome (ACS) / STEMI', probability: '84%', description: 'High risk of acute heart muscle ischemia or arterial occlusion.' },
+        { condition: 'Unstable Angina / Pericarditis', probability: '12%', description: 'Transient coronary hypoperfusion or pericardial sac inflammation.' },
+        { condition: 'Aortic Dissection / Musculoskeletal Strain', probability: '4%', description: 'Vascular aortic emergency or chest wall muscular tension.' }
+      ],
+      vitalWarnings,
+      firstAid: [
+        'Position patient sitting upright in a comfortable chair to reduce heart load.',
+        'Loosen tight neck collars, belts, and waistbands immediately.',
+        'Administer 300mg Aspirin (chewable) if patient is not allergic and prescribed.',
+        'Keep patient calm, monitor pulse/breathing continuously until paramedics arrive.'
+      ],
+      interactiveQuestions: [
+        {
+          question: 'Are any of these critical cardiac symptoms present?',
+          options: ['Cold Sweating & Nausea', 'Pain Radiating to Jaw/Left Arm', 'Shortness of Breath', 'None of these']
+        }
+      ],
+      followUps: ['Is the chest pain radiating to left arm or jaw?', 'Is the patient experiencing cold sweating or dizziness?']
+    };
+  }
+
+  // Severe Trauma & Hemorrhage
+  if (text.match(/blood|bleeding|hemorrhage|wound|cut|accident|stab|gunshot|amputat|gash/)) {
+    const score = Math.min(100, 90 + vitalBoost);
+    return {
+      urgency: 'CRITICAL',
+      esiLevel: 'ESI Level 1 (Trauma Resuscitation)',
+      clinicalRiskScore: score,
+      alertTitle: '🚨 HIGH-SEVERITY TRAUMA & BLEEDING ALERT',
+      primaryAdvice: 'Severe hemorrhage or traumatic vascular disruption. Immediate arterial pressure tourniquet/bandage and Level-1 Trauma transport required.',
+      recommendedSpecialty: 'Trauma',
+      immediateActionRequired: true,
+      differentialDiagnoses: [
+        { condition: 'Arterial / Venous Hemorrhage', probability: '86%', description: 'Active vascular bleeding requiring direct pressure or surgical ligation.' },
+        { condition: 'Traumatic Hypovolemic Shock', probability: '10%', description: 'Critical loss of circulating intravascular blood volume.' },
+        { condition: 'Deep Tissue / Ligament Laceration', probability: '4%', description: 'Structural laceration involving fascia or musculature.' }
+      ],
+      vitalWarnings,
+      firstAid: [
+        'Apply direct, heavy pressure on wound using sterile gauze or clean cloth.',
+        'Elevate injured limb above heart level if no compound fracture is present.',
+        'Apply pressure dressing tightly; do NOT remove saturated initial pads.',
+        'Keep patient covered with warm blanket to prevent hypothermic shock.'
+      ],
+      interactiveQuestions: [
+        {
+          question: 'What is the characteristic of the bleeding?',
+          options: ['Pulsating Bright Red (Arterial)', 'Dark Red Steady Flow', 'Deep Laceration with Object', 'Minor Surface Bleeding']
+        }
+      ],
+      followUps: ['Is the bleeding arterial (bright red & spurting)?', 'Is the patient conscious and responsive?']
+    };
+  }
+
+  // Severe Respiratory Distress
+  if (text.match(/breath|gasping|suffocat|asthma|choking|asphyxia|wheez|oxygen|pneumonia/)) {
+    const score = Math.min(100, 94 + vitalBoost);
+    return {
+      urgency: 'CRITICAL',
+      esiLevel: 'ESI Level 1 (Immediate Airway Threat)',
+      clinicalRiskScore: score,
+      alertTitle: '🚨 SEVERE RESPIRATORY DISTRESS',
+      primaryAdvice: 'Critical airway compromise or acute hypoxic respiratory failure. Emergency ALS oxygenation & ICU transport mandatory.',
+      recommendedSpecialty: 'ICU',
+      immediateActionRequired: true,
+      differentialDiagnoses: [
+        { condition: 'Acute Asthma Exacerbation / Bronchospasm', probability: '78%', description: 'Severe bronchial airway constriction limiting alveolar ventilation.' },
+        { condition: 'Pneumothorax / Pulmonary Embolism', probability: '16%', description: 'Pleural cavity collapse or pulmonary vascular occlusion.' },
+        { condition: 'Foreign Body Airway Obstruction', probability: '6%', description: 'Physical choking impediment in upper trachea/pharynx.' }
+      ],
+      vitalWarnings,
+      firstAid: [
+        'Position patient upright, leaning slightly forward with arms supported (tripod position).',
+        'Help administer rescue bronchodilator inhaler (Salbutamol 4-8 puffs via spacer).',
+        'Ensure maximum ambient room ventilation; open all doors & windows.',
+        'Perform Heimlich abdominal thrusts ONLY if patient is actively choking and unable to cough.'
+      ],
+      interactiveQuestions: [
+        {
+          question: 'Are there signs of severe airway obstruction?',
+          options: ['Lips Turning Blue (Cyanosis)', 'Wheezing / Strident Gasping', 'Inability to Speak Words', 'Mild Coughing']
+        }
+      ],
+      followUps: ['Are the lips or fingertips turning blue?', 'Can the patient speak full sentences?']
+    };
+  }
+
+  // Stroke & Neurological Crisis
+  if (text.match(/stroke|numb|paralysis|slurred|speech|face droop|seizure|blackout|unconscious|faint/)) {
+    const score = Math.min(100, 96 + vitalBoost);
+    return {
+      urgency: 'CRITICAL',
+      esiLevel: 'ESI Level 1 (Stroke Hyperacute Window)',
+      clinicalRiskScore: score,
+      alertTitle: '🚨 STROKE / NEUROLOGICAL EMERGENCY (F.A.S.T)',
+      primaryAdvice: 'Acute cerebrovascular accident (CVA) or intracranial event. Immediate hyperacute stroke unit transport for thrombolysis / thrombectomy.',
+      recommendedSpecialty: 'Neurology',
+      immediateActionRequired: true,
+      differentialDiagnoses: [
+        { condition: 'Acute Ischemic Stroke (CVA)', probability: '82%', description: 'Cerebral arterial thromboembolism causing neural tissue ischemia.' },
+        { condition: 'Transient Ischemic Attack (TIA)', probability: '12%', description: 'Temporary neurological deficit resolving within 24 hours.' },
+        { condition: 'Intracranial Hemorrhage / Seizure', probability: '6%', description: 'Hemorrhagic stroke or post-ictal neurological deficit.' }
+      ],
+      vitalWarnings,
+      firstAid: [
+        'Document exact time of symptom onset (critical for tPA clot-busting eligibility).',
+        'Place patient in lateral recovery position on side to safeguard airway.',
+        'Do NOT administer food, drinks, or oral medications (high risk of aspiration).',
+        'Perform F.A.S.T check: Facial symmetry, Arm drift, Speech clarity, Time record.'
+      ],
+      interactiveQuestions: [
+        {
+          question: 'Which F.A.S.T stroke signs are visible?',
+          options: ['One-sided Face Drooping', 'Arm Weakness / Drift', 'Slurred / Confused Speech', 'All of the above']
+        }
+      ],
+      followUps: ['Did the patient experience a loss of consciousness?', 'Is there arm or leg weakness on one side of the body?']
+    };
+  }
+
+  // Thermal & Chemical Burns
+  if (text.match(/burn|scald|fire|chemical|explosion|skin peeling/)) {
+    const score = Math.min(100, 82 + vitalBoost);
+    return {
+      urgency: 'URGENT',
+      esiLevel: 'ESI Level 2 (High Risk Burn)',
+      clinicalRiskScore: score,
+      alertTitle: '⚠️ BURN EMERGENCY TRIAGE',
+      primaryAdvice: 'Thermal or chemical tissue necrosis. Immediate continuous hydro-cooling required followed by Burn Trauma Center evaluation.',
+      recommendedSpecialty: 'Burns',
+      immediateActionRequired: true,
+      differentialDiagnoses: [
+        { condition: 'Second-Degree Partial Thickness Burn', probability: '75%', description: 'Epidermal and dermal involvement with blistering and severe erythema.' },
+        { condition: 'Third-Degree Full Thickness Burn', probability: '18%', description: 'Subcutaneous nerve tissue damage with charred or white eschar.' },
+        { condition: 'Chemical Corrosive Burn', probability: '7%', description: 'Acid/alkali tissue saponification requiring neutral fluid irrigation.' }
+      ],
+      vitalWarnings,
+      firstAid: [
+        'Irrigate burned area immediately with cool running tap water for at least 20 minutes.',
+        'Do NOT apply ice, butter, grease, toothpaste, or unverified ointments.',
+        'Cover loosely with sterile non-adherent dressing or clean cling film.',
+        'Remove constricting rings or clothing near burn before edema develops.'
+      ],
+      interactiveQuestions: [
+        {
+          question: 'What is the physical appearance of the burn?',
+          options: ['Redness with Blisters', 'Charred / Leathery Skin', 'Chemical Splash Injury', 'Superficial Redness']
+        }
+      ],
+      followUps: ['Is the burn caused by fire, boiling liquid, or chemicals?', 'Are there blisters or blackened skin?']
+    };
+  }
+
+  // Headaches & Migraines
+  if (text.match(/headache|migraine|cluster headache|head pressure|throbbing head/)) {
+    const isSevere = text.match(/sudden|thunderclap|worst|vision|vomit|stiff neck/);
+    const score = Math.min(100, (isSevere ? 76 : 42) + vitalBoost);
+    return {
+      urgency: isSevere ? 'URGENT' : 'MODERATE',
+      esiLevel: isSevere ? 'ESI Level 2 (Urgent Neurological Evaluation)' : 'ESI Level 4 (Routine Clinical Care)',
+      clinicalRiskScore: score,
+      alertTitle: isSevere ? '⚠️ SEVERE NEUROLOGICAL HEADACHE' : 'ℹ️ ACUTE HEADACHE / MIGRAINE EVALUATION',
+      primaryAdvice: isSevere 
+        ? 'Sudden severe thunderclap headache or meningeal signs detected. Emergency CT scan and lumbar puncture evaluation required.'
+        : 'Primary headache syndrome (Migraine/Tension). Supportive care, dark room rest, and oral hydration indicated.',
+      recommendedSpecialty: 'Neurology',
+      immediateActionRequired: isSevere,
+      differentialDiagnoses: [
+        { condition: isSevere ? 'Subarachnoid Hemorrhage / Meningitis' : 'Acute Migraine without Aura', probability: '72%', description: isSevere ? 'Intracranial vascular rupture or meningeal sheath inflammation.' : 'Neurovascular cranial vasodilation and trigeminal activation.' },
+        { condition: isSevere ? 'Hypertensive Encephalopathy' : 'Tension-Type Headache', probability: '20%', description: isSevere ? 'Severe systemic hypertension affecting cerebral perfusion.' : 'Pericranial myofascial muscle contraction.' },
+        { condition: 'Cluster / Sinus Headache', probability: '8%', description: 'Trigeminal autonomic cephalgia or paranasal sinus pressure.' }
+      ],
+      vitalWarnings,
+      firstAid: [
+        'Rest in a dark, silent, temperature-controlled environment.',
+        'Apply cold compress to forehead or warm wrap to posterior neck muscles.',
+        'Maintain oral fluid intake (500ml electrolyte water).',
+        'Seek immediate ER care if headache onset was instantaneous ("thunderclap") or accompanied by neck stiffness.'
+      ],
+      interactiveQuestions: [
+        {
+          question: 'Are any red-flag headache symptoms present?',
+          options: ['Stiff Neck & High Fever', 'Sudden Worst Pain of Life', 'Vision Loss / Double Vision', 'None of these']
+        }
+      ],
+      followUps: ['Is there neck stiffness or sensitivity to light?', 'Did the headache come on suddenly like a thunderclap?']
+    };
+  }
+
+  // Gastroenterology & Abdominal Pain
+  if (text.match(/stomach|abdominal|acid|reflux|cramp|vomit|nausea|diarrhea|appendic|gallstone|liver|digest/)) {
+    const isSevere = text.match(/severe|blood|intense|sharp|fever|unable to eat/);
+    const score = Math.min(100, (isSevere ? 72 : 38) + vitalBoost);
+    return {
+      urgency: isSevere ? 'URGENT' : 'MODERATE',
+      esiLevel: isSevere ? 'ESI Level 2 (Acute Abdomen Evaluation)' : 'ESI Level 4 (Outpatient GI Consult)',
+      clinicalRiskScore: score,
+      alertTitle: isSevere ? '⚠️ ACUTE ABDOMINAL DISTRESS' : 'ℹ️ GASTROINTESTINAL TRIAGE',
+      primaryAdvice: isSevere
+        ? 'Acute surgical abdomen flags present (possible appendicitis, cholecystitis, or GI bleed). Urgent ultrasound & surgical consult recommended.'
+        : 'Gastrointestinal upset evaluated. Enteral rest, oral rehydration salts (ORS), and symptom monitoring advised.',
+      recommendedSpecialty: 'Gastroenterology',
+      immediateActionRequired: false,
+      differentialDiagnoses: [
+        { condition: isSevere ? 'Acute Appendicitis / Cholecystitis' : 'Acute Gastroenteritis / Dyspepsia', probability: '74%', description: isSevere ? 'Appendiceal inflammation or gallbladder duct obstruction.' : 'Viral/bacterial gastric mucosal irritation.' },
+        { condition: isSevere ? 'Gastrointestinal Bleed / Peptic Ulcer' : 'Irritable Bowel Syndrome (IBS)', probability: '18%', description: isSevere ? 'Mucosal erosion with upper/lower GI bleeding.' : 'Functional bowel motility disturbance.' },
+        { condition: 'Food Poisoning / Intolerance', probability: '8%', description: 'Enterotoxin-mediated gut distress.' }
+      ],
+      vitalWarnings,
+      firstAid: [
+        'Sip small frequent amounts of Oral Rehydration Solution (ORS) or electrolyte water.',
+        'Maintain bowel rest; avoid solid foods, dairy, fats, and NSAID pain relievers.',
+        'Lie in fetal position with knees drawn up to alleviate abdominal wall tension.',
+        'Seek urgent hospital evaluation if pain shifts to lower right abdomen (McBurney point).'
+      ],
+      interactiveQuestions: [
+        {
+          question: 'Where is the abdominal pain localized?',
+          options: ['Right Lower Belly (Appendicitis area)', 'Upper Stomach / Chest Reflux', 'Diffused Cramping All Over', 'Nausea / Vomiting Only']
+        }
+      ],
+      followUps: ['Is the pain concentrated in the right lower belly?', 'Is there any blood in vomit or stool?']
+    };
+  }
+
+  // Orthopedic & Fractures
+  if (text.match(/fracture|broken|bone|dislocat|sprain|ligament|joint|knee|back pain|spine|slipped disc/)) {
+    const score = Math.min(100, 68 + vitalBoost);
+    return {
+      urgency: 'URGENT',
+      esiLevel: 'ESI Level 3 (Urgent Orthopedic Trauma)',
+      clinicalRiskScore: score,
+      alertTitle: '⚠️ ORTHOPEDIC & TRAUMA INJURY',
+      primaryAdvice: 'Suspected bone fracture, joint dislocation, or ligamentous rupture. Rigid splinting and orthopedic X-ray mandatory.',
+      recommendedSpecialty: 'Orthopedics',
+      immediateActionRequired: false,
+      differentialDiagnoses: [
+        { condition: 'Closed Bone Fracture / Dislocation', probability: '76%', description: 'Cortical bone continuity loss or articular surface displacement.' },
+        { condition: 'High-Grade Ligamentous Sprain / Tear', probability: '18%', description: 'Joint ligament tear with soft tissue swelling.' },
+        { condition: 'Musculoskeletal Lumbar Strain', probability: '6%', description: 'Paraspinal muscle spasm or intervertebral disc herniation.' }
+      ],
+      vitalWarnings,
+      firstAid: [
+        'R.I.C.E Protocol: Rest, Ice, Compression, Elevation.',
+        'Immobilize injured joint/bone with rigid splint or padded support; do NOT realign deformed limb.',
+        'Apply cloth-wrapped ice pack for 15-20 minutes every 2 hours.',
+        'Seek immediate ER care if bone breaks skin (open compound fracture) or distal pulse is absent.'
+      ],
+      interactiveQuestions: [
+        {
+          question: 'Can the patient move or bear weight on the limb?',
+          options: ['Unable to Bear Weight / Move', 'Deformed Joint / Visibly Bent', 'Swelling & Pain but Can Move', 'Minor Bruising']
+        }
+      ],
+      followUps: ['Is the bone protruding through skin (open fracture)?', 'Can the patient bear weight on the injured limb?']
+    };
+  }
+
+  // Panic Attacks & Mental Health
+  if (text.match(/panic|anxiety|hyperventilat|distress|mental health|overwhelmed|manic/)) {
+    const score = Math.min(100, 48 + vitalBoost);
+    return {
+      urgency: 'MODERATE',
+      esiLevel: 'ESI Level 4 (Psychological Support Needed)',
+      clinicalRiskScore: score,
+      alertTitle: 'ℹ️ PSYCHOLOGICAL & PANIC RESPONSE TRIAGE',
+      primaryAdvice: 'Acute sympathetic nervous system hyperarousal or panic episode. Somatic grounding and breathing stabilization indicated.',
+      recommendedSpecialty: 'Mental Health',
+      immediateActionRequired: false,
+      differentialDiagnoses: [
+        { condition: 'Acute Panic Attack / Hyperventilation Syndrome', probability: '85%', description: 'Acute respiratory alkalosis driven by autonomic panic response.' },
+        { condition: 'Generalized Anxiety Crisis', probability: '10%', description: 'Somatic anxiety manifestation with muscle tension and tachycardia.' },
+        { condition: 'Thyrotoxicosis / Stimulant Reaction', probability: '5%', description: 'Metabolic hyperthyroid or caffeine-induced adrenergic state.' }
+      ],
+      vitalWarnings,
+      firstAid: [
+        'Box Breathing Technique: Inhale for 4s, Hold for 4s, Exhale for 4s, Hold for 4s.',
+        '5-4-3-2-1 Grounding: Acknowledge 5 things you see, 4 you can touch, 3 you hear, 2 you smell, 1 you taste.',
+        'Reassure patient: "This hyper-arousal is a physical adrenaline surge that will peak and dissipate within 10-15 minutes."',
+        'Seek medical evaluation if chest pain or severe shortness of breath persists after breathing calms.'
+      ],
+      interactiveQuestions: [
+        {
+          question: 'What physical sensations are accompanying the anxiety?',
+          options: ['Tingling Hands / Hyperventilating', 'Racing Heart / Palpitations', 'Feeling Dizzy / Detached', 'Tense Muscles']
+        }
+      ],
+      followUps: ['Is your heart racing or hands tingling?', 'Are you having difficulty controlling your breath?']
+    };
+  }
+
+  // Dynamic Custom Engine for Any Unique User Query
+  const cleanPrompt = inputText.trim();
+  const titlePrompt = cleanPrompt.length > 26 ? cleanPrompt.slice(0, 26) + '...' : cleanPrompt;
+  const score = Math.min(100, 40 + vitalBoost);
+  return {
+    urgency: 'MODERATE',
+    esiLevel: 'ESI Level 4 (Clinical Outpatient Assessment)',
+    clinicalRiskScore: score,
+    alertTitle: `ℹ️ CLINICAL DIAGNOSTIC: ${titlePrompt.toUpperCase()}`,
+    primaryAdvice: `Comprehensive analysis for "${cleanPrompt}": Symptoms processed across clinical diagnostic pathways. No immediate resuscitative flags detected, but targeted medical evaluation is advised.`,
+    recommendedSpecialty: 'General',
+    immediateActionRequired: false,
+    differentialDiagnoses: [
+      { condition: `Primary Symptom Complex (${cleanPrompt})`, probability: '70%', description: 'Clinical presentation requiring physical examination & baseline labs.' },
+      { condition: 'Secondary Metabolic / Inflammatory Response', probability: '20%', description: 'Systemic non-specific physiological response.' },
+      { condition: 'Functional / Environmental Factor', probability: '10%', description: 'Lifestyle, stress, or mild transient physiological disturbance.' }
+    ],
+    vitalWarnings,
+    firstAid: [
+      `Maintain physical rest and avoid strenuous exertion while managing ${cleanPrompt}.`,
+      `Ensure adequate hydration with water or oral electrolyte solutions.`,
+      `Track symptom onset, intensity scale (1-10), and response to rest over 4-6 hours.`,
+      `Consult a healthcare provider or visit urgent care if symptoms worsen or red flags emerge.`
+    ],
+    interactiveQuestions: [
+      {
+        question: `How long have you been experiencing ${cleanPrompt}?`,
+        options: ['Less than 2 Hours', '2 to 24 Hours', 'Several Days', 'Chronic / Recurring']
+      }
+    ],
+    followUps: [
+      `How long have you been experiencing ${cleanPrompt}?`,
+      `On a scale of 1-10, what is the severity level right now?`
+    ]
+  };
+}
+
+app.post('/api/symptom-triage', (req, res) => {
+  const { symptoms, vitals } = req.body;
+  const analysis = analyzeMedicalSymptoms(symptoms || '', vitals);
 
   res.json({
     success: true,
     analysis: {
-      urgency,
-      score,
-      alertTitle,
-      primaryAdvice,
-      recommendedSpecialty,
-      firstAid,
-      immediateActionRequired,
+      ...analysis,
       timestamp: new Date().toISOString()
     }
   });

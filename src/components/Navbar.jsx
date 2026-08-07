@@ -4,7 +4,7 @@ import { useLocation } from '../context/LocationContext';
 import { ShieldAlert, Ambulance, Building2, Bot, PhoneCall, UserCheck, LogOut, Menu, X, HeartPulse, Crosshair, MapPin } from 'lucide-react';
 
 export const Navbar = ({ activeSection, setActiveSection, onOpenFirstAid }) => {
-  const { user, isAuthenticated, logout, openAuthModal } = useAuth();
+  const { user, isAuthenticated, logout, openAuthModal, openDriverPortal, isDriverAuthenticated, driverUser } = useAuth();
   const { location, detectLocation } = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileDropdown, setProfileDropdown] = useState(false);
@@ -102,8 +102,17 @@ export const Navbar = ({ activeSection, setActiveSection, onOpenFirstAid }) => {
               })}
             </div>
 
-            {/* Auth / Profile Area */}
-            <div className="hidden md:flex items-center gap-3">
+            {/* Auth / Driver Partner Profile Area */}
+            <div className="hidden md:flex items-center gap-2">
+              <button
+                onClick={openDriverPortal}
+                className="bg-black/30 hover:bg-black/50 text-white border border-red-300/40 font-extrabold text-xs px-3.5 py-2 rounded-xl shadow transition-all flex items-center gap-2"
+                title="Ambulance Driver Signup & Live Uber-Style Driver Dashboard"
+              >
+                <Ambulance className="w-4 h-4 text-emerald-400 animate-pulse" />
+                <span>{isDriverAuthenticated ? `Driver: ${driverUser?.vehicleNo}` : 'Driver Partner Portal'}</span>
+              </button>
+
               {isAuthenticated ? (
                 <div className="relative">
                   <button
@@ -163,7 +172,7 @@ export const Navbar = ({ activeSection, setActiveSection, onOpenFirstAid }) => {
               ) : (
                 <button
                   onClick={() => openAuthModal('login')}
-                  className="bg-white hover:bg-red-50 text-red-700 font-black text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl shadow-lg shadow-black/20 hover:scale-105 active:scale-95 transition-all flex items-center gap-2 border-2 border-white"
+                  className="bg-white hover:bg-red-50 text-red-700 font-black text-xs uppercase tracking-wider px-4 py-2 rounded-xl shadow-lg hover:scale-105 active:scale-95 transition-all flex items-center gap-2 border-2 border-white"
                 >
                   <UserCheck className="w-4 h-4 text-red-600" />
                   <span>Sign In / Register</span>
