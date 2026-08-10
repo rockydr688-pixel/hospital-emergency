@@ -358,12 +358,22 @@ export const AuthModal = () => {
           )}
         </div>
 
-        {/* Footer info */}
-        <div className="bg-slate-100 p-4 text-center border-t border-slate-200">
+        {/* Footer info & Driver Switcher */}
+        <div className="bg-slate-100 p-4 text-center border-t border-slate-200 space-y-1.5">
           <p className="text-[11px] text-slate-500 font-semibold flex items-center justify-center gap-1">
             <ShieldAlert className="w-3.5 h-3.5 text-red-600" />
             HIPAA Compliant & Secure Emergency Medical Dispatch Protocol
           </p>
+          <button
+            onClick={() => {
+              closeAuthModal();
+              const elem = document.getElementById('driver-portal');
+              if (elem) elem.scrollIntoView({ behavior: 'smooth' });
+            }}
+            className="text-[11px] font-bold text-red-700 hover:underline block mx-auto"
+          >
+            Are you an Ambulance Driver? Open Driver Portal & Emergency Alerts Radar
+          </button>
         </div>
       </div>
     </div>

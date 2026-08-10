@@ -5,6 +5,7 @@ import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
 import { HospitalLocator } from './components/HospitalLocator';
 import { AmbulanceTracker } from './components/AmbulanceTracker';
+import { DriverAlertsSection } from './components/DriverAlertsSection';
 import { SymptomChatbot } from './components/SymptomChatbot';
 import { AuthModal } from './components/AuthModal';
 import { DriverPortalModal } from './components/DriverPortalModal';
@@ -87,7 +88,10 @@ function MainAppContent() {
           onDispatchCompleted={() => showToast('✅ Ambulance has arrived at your location!', 'success')}
         />
 
-        {/* 4. AI Symptom Triage Chatbot */}
+        {/* 4. Dedicated Ambulance Driver Emergency Alerts Radar */}
+        <DriverAlertsSection />
+
+        {/* 5. AI Symptom Triage Chatbot */}
         <SymptomChatbot
           onSelectCategory={handleSelectEmergencyCategory}
           onQuickDispatch={handleQuickDispatch}

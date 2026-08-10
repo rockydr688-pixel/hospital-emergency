@@ -13,8 +13,15 @@ export const Navbar = ({ activeSection, setActiveSection, onOpenFirstAid }) => {
     { id: 'hero', label: 'Home / SOS', icon: ShieldAlert },
     { id: 'hospitals', label: 'Nearby ER Hospitals', icon: Building2 },
     { id: 'ambulances', label: 'Nearest Ambulances', icon: Ambulance },
+    { id: 'driver-portal', label: 'Driver Alerts Radar', icon: Ambulance },
     { id: 'chatbot', label: 'AI Symptom Checker', icon: Bot }
   ];
+
+  const handleNavClick = (itemId) => {
+    setActiveSection(itemId);
+    const elem = document.getElementById(itemId);
+    if (elem) elem.scrollIntoView({ behavior: 'smooth' });
+  };
 
   return (
     <header className="sticky top-0 z-40 w-full shadow-xl">
@@ -66,7 +73,7 @@ export const Navbar = ({ activeSection, setActiveSection, onOpenFirstAid }) => {
           <div className="flex items-center justify-between h-20">
             
             {/* Brand Logo */}
-            <div className="flex items-center gap-3 cursor-pointer" onClick={() => setActiveSection('hero')}>
+            <div className="flex items-center gap-3 cursor-pointer" onClick={() => handleNavClick('hero')}>
               <div className="w-12 h-12 rounded-2xl bg-white text-red-700 flex items-center justify-center font-heading font-black text-2xl shadow-lg shadow-black/20 border-2 border-red-200">
                 🚑
               </div>
@@ -88,8 +95,8 @@ export const Navbar = ({ activeSection, setActiveSection, onOpenFirstAid }) => {
                 return (
                   <button
                     key={item.id}
-                    onClick={() => setActiveSection(item.id)}
-                    className={`px-4 py-2 rounded-xl text-sm font-extrabold tracking-wide flex items-center gap-2 transition-all ${
+                    onClick={() => handleNavClick(item.id)}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold tracking-wide flex items-center gap-1.5 transition-all ${
                       isActive
                         ? 'bg-white text-red-700 shadow-md transform scale-105'
                         : 'text-white/90 hover:bg-black/20 hover:text-white'
@@ -105,12 +112,15 @@ export const Navbar = ({ activeSection, setActiveSection, onOpenFirstAid }) => {
             {/* Auth / Driver Partner Profile Area */}
             <div className="hidden md:flex items-center gap-2">
               <button
-                onClick={openDriverPortal}
-                className="bg-black/30 hover:bg-black/50 text-white border border-red-300/40 font-extrabold text-xs px-3.5 py-2 rounded-xl shadow transition-all flex items-center gap-2"
-                title="Ambulance Driver Signup & Live Uber-Style Driver Dashboard"
+                onClick={() => {
+                  openDriverPortal();
+                  handleNavClick('driver-portal');
+                }}
+                className="bg-slate-950/80 hover:bg-slate-900 text-white border border-red-400/50 font-extrabold text-xs px-3.5 py-2.5 rounded-xl shadow-lg transition-all flex items-center gap-2"
+                title="Ambulance Driver Signup & Live Emergency Alerts Terminal"
               >
                 <Ambulance className="w-4 h-4 text-emerald-400 animate-pulse" />
-                <span>{isDriverAuthenticated ? `Driver: ${driverUser?.vehicleNo}` : 'Driver Partner Portal'}</span>
+                <span>{isDriverAuthenticated ? `Driver: ${driverUser?.vehicleNo}` : 'Ambulance Driver Section'}</span>
               </button>
 
               {isAuthenticated ? (
@@ -128,7 +138,7 @@ export const Navbar = ({ activeSection, setActiveSection, onOpenFirstAid }) => {
                     </div>
                     <div className="text-left">
                       <p className="text-xs font-extrabold leading-tight text-white">{user.name}</p>
-                      <p className="text-[10px] font-semibold text-red-200 uppercase">{user.bloodGroup || 'User Verified'}</p>
+                      <p className="text-[10px] font-semibold text-red-200 uppercase">{user.bloodGroup || 'Resident Logged In'}</p>
                     </div>
                   </button>
 
@@ -136,11 +146,11 @@ export const Navbar = ({ activeSection, setActiveSection, onOpenFirstAid }) => {
                   {profileDropdown && (
                     <div className="absolute right-0 mt-2 w-56 bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 py-2 z-50 animate-fade-in">
                       <div className="px-4 py-2 border-b border-slate-100">
-                        <p className="text-xs text-slate-500 font-semibold">Signed in as</p>
+                        <p className="text-xs text-slate-500 font-semibold">Signed in as Resident</p>
                         <p className="text-sm font-bold text-slate-900 truncate">{user.email || user.phone}</p>
                         {user.bloodGroup && (
                           <span className="inline-block mt-1 px-2 py-0.5 bg-red-100 text-red-700 font-bold text-[10px] rounded">
-                            Blood: {user.bloodGroup}
+                            Blood Group: {user.bloodGroup}
                           </span>
                         )}
                       </div>
@@ -148,7 +158,7 @@ export const Navbar = ({ activeSection, setActiveSection, onOpenFirstAid }) => {
                       <button
                         onClick={() => {
                           setProfileDropdown(false);
-                          setActiveSection('chatbot');
+                          handleNavClick('chatbot');
                         }}
                         className="w-full text-left px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-2"
                       >
@@ -164,7 +174,7 @@ export const Navbar = ({ activeSection, setActiveSection, onOpenFirstAid }) => {
                         className="w-full text-left px-4 py-2 text-xs font-bold text-red-600 hover:bg-red-50 flex items-center gap-2 border-t border-slate-100"
                       >
                         <LogOut className="w-4 h-4" />
-                        Sign Out
+                        Sign Out Resident Account
                       </button>
                     </div>
                   )}
@@ -172,10 +182,10 @@ export const Navbar = ({ activeSection, setActiveSection, onOpenFirstAid }) => {
               ) : (
                 <button
                   onClick={() => openAuthModal('login')}
-                  className="bg-white hover:bg-red-50 text-red-700 font-black text-xs uppercase tracking-wider px-4 py-2 rounded-xl shadow-lg hover:scale-105 active:scale-95 transition-all flex items-center gap-2 border-2 border-white"
+                  className="bg-white hover:bg-red-50 text-red-700 font-black text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl shadow-lg hover:scale-105 active:scale-95 transition-all flex items-center gap-2 border-2 border-white"
                 >
                   <UserCheck className="w-4 h-4 text-red-600" />
-                  <span>Sign In / Register</span>
+                  <span>Patient Login</span>
                 </button>
               )}
             </div>

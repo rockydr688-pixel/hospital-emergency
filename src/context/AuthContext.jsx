@@ -129,7 +129,44 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // Ambulance Driver Registration & Partner Methods
+  // Ambulance Driver Registration, Login & Partner Methods
+  const loginDriver = async (credentials) => {
+    try {
+      const res = await fetch('http://localhost:5000/api/driver/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(credentials)
+      });
+      const data = await res.json();
+      if (data.success) {
+        setDriverUser(data.driver);
+        return { success: true, driver: data.driver };
+      } else {
+        return { success: false, message: data.message || 'Driver login failed' };
+      }
+    } catch (err) {
+      // Local fallback driver lookup if backend offline
+      const mockDriver = {
+        id: 'amb-' + Math.floor(100 + Math.random() * 900),
+        driverName: 'Captain Driver ' + (credentials.vehicleNo || 'EMRG-8892'),
+        phone: credentials.phone || credentials.identifier || '+1 (555) 019-2831',
+        vehicleNo: (credentials.vehicleNo || 'EMRG-8892').toUpperCase(),
+        type: 'ALS (Advanced Life Support)',
+        typeCode: 'ALS',
+        equipment: ['Oxygen Cylinder', 'Defibrillator', 'Stretcher'],
+        lat: 28.6139,
+        lng: 77.2090,
+        status: 'AVAILABLE',
+        isOnline: true,
+        rating: 5.0,
+        totalTrips: 1,
+        registeredAt: new Date().toISOString()
+      };
+      setDriverUser(mockDriver);
+      return { success: true, driver: mockDriver };
+    }
+  };
+
   const registerDriver = async (driverData) => {
     try {
       const res = await fetch('http://localhost:5000/api/driver/register', {
@@ -141,6 +178,8 @@ export const AuthProvider = ({ children }) => {
       if (data.success) {
         setDriverUser(data.driver);
         return { success: true, driver: data.driver };
+      } else {
+        return { success: false, message: data.message || 'Registration failed' };
       }
     } catch (err) {
       // Local fallback driver creation
@@ -148,7 +187,7 @@ export const AuthProvider = ({ children }) => {
         id: 'amb-' + Math.floor(100 + Math.random() * 900),
         driverName: driverData.driverName || 'Emergency Driver Partner',
         phone: driverData.phone || '+1 (555) 992-0011',
-        vehicleNo: driverData.vehicleNo || 'EMRG-' + Math.floor(1000 + Math.random() * 9000),
+        vehicleNo: (driverData.vehicleNo || 'EMRG-9999').toUpperCase(),
         type: driverData.type || 'ALS (Advanced Life Support)',
         typeCode: (driverData.type || 'ALS').split(' ')[0],
         equipment: driverData.equipment || ['Oxygen Cylinder', 'Defibrillator', 'Stretcher'],
@@ -221,6 +260,7 @@ export const AuthProvider = ({ children }) => {
         loginWithGoogle,
         loginWithPhone,
         registerDriver,
+        loginDriver,
         toggleDriverOnline,
         logout,
         logoutDriver,

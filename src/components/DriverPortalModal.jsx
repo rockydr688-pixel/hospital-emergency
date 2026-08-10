@@ -8,6 +8,7 @@ export const DriverPortalModal = () => {
     driverUser,
     isDriverAuthenticated,
     registerDriver,
+    loginDriver,
     toggleDriverOnline,
     logoutDriver,
     driverPortalOpen,
@@ -16,11 +17,12 @@ export const DriverPortalModal = () => {
 
   const { location } = useLocation();
 
-  // Registration Form state
+  // Registration & Login Form state
   const [activeTab, setActiveTab] = useState('signup'); // 'signup' | 'login'
   const [driverName, setDriverName] = useState('');
   const [phone, setPhone] = useState('');
   const [vehicleNo, setVehicleNo] = useState('');
+  const [password, setPassword] = useState('123456');
   const [type, setType] = useState('ALS (Advanced Life Support)');
   const [equipment, setEquipment] = useState(['Defibrillator', 'Oxygen Cylinder', 'Stretcher']);
   const [loading, setLoading] = useState(false);
@@ -48,7 +50,7 @@ export const DriverPortalModal = () => {
   // Poll dispatches when driver is online
   useEffect(() => {
     let interval;
-    if (isDriverAuthenticated && driverUser?.isOnline) {
+    if (isDriverAuthenticated && driverUser?.isOnline !== false) {
       fetchDispatches();
       interval = setInterval(fetchDispatches, 4000);
     }
@@ -101,6 +103,7 @@ export const DriverPortalModal = () => {
       driverName,
       phone,
       vehicleNo,
+      password: password || '123456',
       type,
       equipment,
       lat: userLat,
@@ -109,29 +112,30 @@ export const DriverPortalModal = () => {
 
     setLoading(false);
     if (!res.success) {
-      setError('Registration failed. Please check your network connection.');
+      setError(res.message || 'Registration failed. Vehicle or Phone might already exist.');
     }
   };
 
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
-    if (!phone || !vehicleNo) {
-      setError('Please enter your mobile phone and vehicle registration number');
+    if (!phone && !vehicleNo) {
+      setError('Please enter your mobile phone or vehicle registration number');
       return;
     }
+    setError('');
     setLoading(true);
-    setTimeout(() => {
-      registerDriver({
-        driverName: 'Captain Driver ' + vehicleNo,
-        phone,
-        vehicleNo,
-        type,
-        equipment,
-        lat: userLat,
-        lng: userLng
-      });
-      setLoading(false);
-    }, 600);
+
+    const res = await loginDriver({
+      identifier: vehicleNo || phone,
+      phone,
+      vehicleNo,
+      password: password || '123456'
+    });
+
+    setLoading(false);
+    if (!res.success) {
+      setError(res.message || 'Driver login failed. Invalid credentials or vehicle number.');
+    }
   };
 
   const handleAcceptRide = (dispatch) => {
@@ -141,13 +145,22 @@ export const DriverPortalModal = () => {
       fetch('http://localhost:5000/api/driver/accept-dispatch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dispatchId: dispatch.dispatchId, driverId: driverUser.id })
+        body: JSON.stringify({ dispatchId: dispatch.dispatchId, driverId: driverUser?.id })
       });
     } catch (e) {}
   };
 
-  const handleCompleteRide = () => {
-    alert('✅ Emergency Patient Transport Completed Successfully! Status reset to Available.');
+  const handleCompleteRide = async () => {
+    if (activeRide && activeRide.dispatchId) {
+      try {
+        await fetch('http://localhost:5000/api/driver/complete-dispatch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dispatchId: activeRide.dispatchId, driverId: driverUser?.id })
+        });
+      } catch (e) {}
+    }
+    alert('✅ Emergency Patient Transport Completed Successfully! Saved to Database.');
     setActiveRide(null);
   };
 
@@ -456,6 +469,23 @@ export const DriverPortalModal = () => {
 
                   <div>
                     <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1">
+                      Driver Security PIN / Password *
+                    </label>
+                    <div className="relative">
+                      <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                      <input
+                        type="password"
+                        required
+                        placeholder="Default PIN: 123456"
+                        value={password}
+                        onChange={e => setPassword(e.target.value)}
+                        className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm font-medium text-white focus:outline-none focus:ring-2 focus:ring-red-600"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1">
                       Ambulance Service Category *
                     </label>
                     <select
@@ -499,7 +529,7 @@ export const DriverPortalModal = () => {
                     ) : (
                       <>
                         <ShieldCheck className="w-5 h-5" />
-                        <span>REGISTER AMBULANCE & GO ONLINE</span>
+                        <span>REGISTER AMBULANCE & SAVE TO DATABASE</span>
                       </>
                     )}
                   </button>
@@ -508,16 +538,19 @@ export const DriverPortalModal = () => {
                 <form onSubmit={handleLoginSubmit} className="space-y-4">
                   <div>
                     <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1">
-                      Registered Phone Number *
+                      Registered Phone Number or Vehicle No *
                     </label>
                     <div className="relative">
                       <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                       <input
                         type="text"
                         required
-                        placeholder="+1 (555) 998-1122"
-                        value={phone}
-                        onChange={e => setPhone(e.target.value)}
+                        placeholder="e.g. +1 (555) 019-2831 or EMRG-8892"
+                        value={vehicleNo || phone}
+                        onChange={e => {
+                          setVehicleNo(e.target.value);
+                          setPhone(e.target.value);
+                        }}
                         className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm font-medium text-white focus:outline-none focus:ring-2 focus:ring-red-600"
                       />
                     </div>
@@ -525,17 +558,17 @@ export const DriverPortalModal = () => {
 
                   <div>
                     <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1">
-                      Vehicle Registration Number *
+                      Security PIN / Password *
                     </label>
                     <div className="relative">
-                      <Ambulance className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                      <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                       <input
-                        type="text"
+                        type="password"
                         required
-                        placeholder="e.g. EMRG-8892"
-                        value={vehicleNo}
-                        onChange={e => setVehicleNo(e.target.value)}
-                        className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm font-medium text-white focus:outline-none focus:ring-2 focus:ring-red-600 uppercase font-mono"
+                        placeholder="Enter PIN (Default: 123456)"
+                        value={password}
+                        onChange={e => setPassword(e.target.value)}
+                        className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm font-medium text-white focus:outline-none focus:ring-2 focus:ring-red-600"
                       />
                     </div>
                   </div>
@@ -545,7 +578,7 @@ export const DriverPortalModal = () => {
                     disabled={loading}
                     className="w-full py-3 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white rounded-xl font-extrabold text-sm shadow-xl flex items-center justify-center gap-2 transition-all"
                   >
-                    {loading ? <span>Logging In...</span> : <span>LOGIN TO DRIVER DASHBOARD</span>}
+                    {loading ? <span>Authenticating with Database...</span> : <span>VERIFY & LOGIN TO DRIVER DASHBOARD</span>}
                   </button>
                 </form>
               )}

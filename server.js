@@ -1,5 +1,16 @@
 import express from 'express';
 import cors from 'cors';
+import {
+  initDB,
+  getAllDriversFromDB,
+  getDriverByIdFromDB,
+  authenticateDriverDB,
+  registerDriverDB,
+  toggleDriverOnlineDB,
+  saveDispatchDB,
+  getAllDispatchesDB,
+  updateDispatchStatusDB
+} from './db.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -332,95 +343,144 @@ app.get('/api/hospitals', async (req, res) => {
   res.json({ success: true, count: results.length, data: results });
 });
 
-// 2. Get Ambulances (Supports filtering by online drivers)
-app.get('/api/ambulances', (req, res) => {
-  const onlineOnly = req.query.online === 'true';
-  let list = AMBULANCES;
-  if (onlineOnly) {
-    list = list.filter(a => a.status === 'AVAILABLE');
+// 2. Get Ambulances (Fetch from SQLite DB)
+app.get('/api/ambulances', async (req, res) => {
+  try {
+    const onlineOnly = req.query.online === 'true';
+    let list = await getAllDriversFromDB();
+    if (onlineOnly) {
+      list = list.filter(a => a.isOnline && a.status === 'AVAILABLE');
+    }
+    res.json({ success: true, count: list.length, data: list });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
   }
-  res.json({ success: true, count: list.length, data: list });
 });
 
-// 3. Dispatch Ambulance
-app.post('/api/dispatch', (req, res) => {
-  const { ambulanceId, userLocation, emergencyNote, contactPhone } = req.body;
-  const amb = AMBULANCES.find(a => a.id === ambulanceId) || AMBULANCES[0];
+// 3. Dispatch Ambulance (Save to SQLite DB)
+app.post('/api/dispatch', async (req, res) => {
+  try {
+    const { ambulanceId, userLocation, emergencyNote, contactPhone } = req.body;
+    const drivers = await getAllDriversFromDB();
+    const amb = drivers.find(a => a.id === ambulanceId) || drivers[0] || {};
 
-  const dispatchId = `DSP-${Math.floor(100000 + Math.random() * 900000)}`;
-  const dispatchData = {
-    dispatchId,
-    ambulance: amb,
-    userLocation: userLocation || { lat: 28.6139, lng: 77.2090 },
-    emergencyNote: emergencyNote || 'Immediate Medical Assistance Required',
-    contactPhone: contactPhone || '+1 555-0100',
-    status: 'DISPATCHED',
-    etaMinutes: amb.etaMinutes || 3,
-    dispatchedAt: new Date().toISOString()
-  };
+    const dispatchId = `DSP-${Math.floor(100000 + Math.random() * 900000)}`;
+    const dispatchData = {
+      dispatchId,
+      ambulance: amb,
+      userLocation: userLocation || { lat: 28.6139, lng: 77.2090 },
+      emergencyNote: emergencyNote || 'Immediate Medical Assistance Required',
+      contactPhone: contactPhone || '+1 555-0100',
+      status: 'DISPATCHED',
+      etaMinutes: amb.etaMinutes || 3,
+      dispatchedAt: new Date().toISOString()
+    };
 
-  activeDispatches.set(dispatchId, dispatchData);
+    await saveDispatchDB(dispatchData);
+    activeDispatches.set(dispatchId, dispatchData);
 
-  res.json({
-    success: true,
-    message: `Ambulance ${amb.vehicleNo} has been dispatched!`,
-    dispatch: dispatchData
-  });
-});
-
-// Driver Partner Routes
-app.post('/api/driver/register', (req, res) => {
-  const { driverName, phone, vehicleNo, type, equipment, lat, lng } = req.body;
-
-  const newDriver = {
-    id: `amb-driver-${Date.now()}`,
-    driverName: driverName || 'Emergency Driver',
-    phone: phone || '+1 (555) 998-0011',
-    vehicleNo: (vehicleNo || 'EMRG-9999').toUpperCase(),
-    type: type || 'ALS (Advanced Life Support)',
-    typeCode: (type || 'ALS').split(' ')[0],
-    equipment: equipment || ['Oxygen Cylinder', 'Defibrillator', 'Stretcher'],
-    lat: parseFloat(lat) || 28.6139,
-    lng: parseFloat(lng) || 77.2090,
-    status: 'AVAILABLE',
-    isOnline: true,
-    rating: 5.0,
-    totalTrips: 0,
-    registeredAt: new Date().toISOString()
-  };
-
-  AMBULANCES.unshift(newDriver);
-
-  res.json({
-    success: true,
-    message: `Driver Partner ${newDriver.driverName} registered and online!`,
-    driver: newDriver
-  });
-});
-
-app.post('/api/driver/toggle-online', (req, res) => {
-  const { driverId, isOnline } = req.body;
-  const driver = AMBULANCES.find(a => a.id === driverId);
-  if (driver) {
-    driver.status = isOnline ? 'AVAILABLE' : 'OFFLINE';
-    driver.isOnline = isOnline;
+    res.json({
+      success: true,
+      message: `Ambulance ${amb.vehicleNo || 'EMRG'} has been dispatched!`,
+      dispatch: dispatchData
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
   }
-  res.json({ success: true, isOnline });
 });
 
-app.get('/api/driver/dispatches', (req, res) => {
-  const list = Array.from(activeDispatches.values());
-  res.json({ success: true, count: list.length, dispatches: list });
-});
+// Driver Partner Routes (SQLite DB Backed)
 
-app.post('/api/driver/accept-dispatch', (req, res) => {
-  const { dispatchId, driverId } = req.body;
-  const dispatch = activeDispatches.get(dispatchId);
-  if (dispatch) {
-    dispatch.status = 'ACCEPTED';
-    dispatch.acceptedAt = new Date().toISOString();
+// Driver Registration
+app.post('/api/driver/register', async (req, res) => {
+  try {
+    const driver = await registerDriverDB(req.body);
+    res.json({
+      success: true,
+      message: `Driver Partner ${driver.driverName} registered and saved to database!`,
+      driver
+    });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
   }
-  res.json({ success: true, dispatch });
+});
+
+// Driver Login
+app.post('/api/driver/login', async (req, res) => {
+  try {
+    const { identifier, phone, vehicleNo, password } = req.body;
+    const userIdentifier = identifier || phone || vehicleNo;
+    if (!userIdentifier) {
+      return res.status(400).json({ success: false, message: 'Please provide phone or vehicle number.' });
+    }
+
+    const result = await authenticateDriverDB(userIdentifier, password);
+    if (!result.success) {
+      return res.status(401).json(result);
+    }
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Toggle Driver Online / Offline Status
+app.post('/api/driver/toggle-online', async (req, res) => {
+  try {
+    const { driverId, isOnline } = req.body;
+    const updatedDriver = await toggleDriverOnlineDB(driverId, isOnline);
+    res.json({ success: true, isOnline, driver: updatedDriver });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Fetch Active Emergency Dispatches for Drivers
+app.get('/api/driver/dispatches', async (req, res) => {
+  try {
+    const dbDispatches = await getAllDispatchesDB();
+    const memoryDispatches = Array.from(activeDispatches.values());
+    
+    // Combine DB dispatches and memory dispatches avoiding duplicates
+    const combinedMap = new Map();
+    dbDispatches.forEach(d => combinedMap.set(d.dispatchId, d));
+    memoryDispatches.forEach(d => combinedMap.set(d.dispatchId, d));
+    
+    const list = Array.from(combinedMap.values());
+    res.json({ success: true, count: list.length, dispatches: list });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Accept Emergency Dispatch
+app.post('/api/driver/accept-dispatch', async (req, res) => {
+  try {
+    const { dispatchId, driverId } = req.body;
+    await updateDispatchStatusDB(dispatchId, driverId, 'ACCEPTED');
+    if (activeDispatches.has(dispatchId)) {
+      const d = activeDispatches.get(dispatchId);
+      d.status = 'ACCEPTED';
+    }
+    res.json({ success: true, dispatchId, status: 'ACCEPTED' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Complete Emergency Patient Transport
+app.post('/api/driver/complete-dispatch', async (req, res) => {
+  try {
+    const { dispatchId, driverId } = req.body;
+    await updateDispatchStatusDB(dispatchId, driverId, 'COMPLETED');
+    if (activeDispatches.has(dispatchId)) {
+      activeDispatches.delete(dispatchId);
+    }
+    const updatedDriver = driverId ? await getDriverByIdFromDB(driverId) : null;
+    res.json({ success: true, dispatchId, status: 'COMPLETED', driver: updatedDriver });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
 });
 
 // 4. Advanced AI Clinical Symptom Triage & Differential Diagnosis Engine
@@ -853,6 +913,8 @@ app.post('/api/auth/phone-otp', (req, res) => {
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`🚑 PulseRescue AI Backend Server running on port ${PORT}`);
+initDB().then(() => {
+  app.listen(PORT, () => {
+    console.log(`🚑 PulseRescue AI Backend Server running on port ${PORT}`);
+  });
 });

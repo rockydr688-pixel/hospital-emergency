@@ -329,7 +329,76 @@ const analyzeLocalSymptoms = (inputText, vitals = {}) => {
   };
 };
 
+// Kannada Emergency Medical Translation & Triage Helper
+const getKannadaTriage = (triageOrAnalysis) => {
+  const alertTitle = (triageOrAnalysis?.alertTitle || '').toLowerCase();
+
+  if (alertTitle.includes('cardiac') || alertTitle.includes('heart') || alertTitle.includes('chest')) {
+    return {
+      kannadaTitle: '🚨 ಅತ್ಯಂತ ತುರ್ತು ಹೃದಯಾಘಾತ ಸಂಭವ (Critical Cardiac Emergency)',
+      kannadaAdvice: 'ತಕ್ಷಣ ಅಡ್ವಾನ್ಸ್ಡ್ ಲೈಫ್ ಸಪೋರ್ಟ್ ಆಂಬ್ಯುಲೆನ್ಸ್ (ALS Ambulance) ಮತ್ತು ಹೃದಯ ಚಿಕಿತ್ಸಾ ಆಸ್ಪತ್ರೆಯನ್ನು ಸಂಪರ್ಕಿಸಿ. ರೋಗಿ ಕುಳಿತುಕೊಳ್ಳಲಿ.',
+      kannadaFirstAid: [
+        'ರೋಗಿಯನ್ನು ಆರಾಮದಾಯಕ ಕುರ್ಚಿಯಲ್ಲಿ ನೆಟ್ಟಗೆ ಕುಳ್ಳಿರಿಸಿ, ಹೃದಯದ ಮೇಲಿನ ಒತ್ತಡ ಕಡಿಮೆ ಮಾಡಿ.',
+        'ಕೊರಳಿನ ಪಟ್ಟಿ, ಬೆಲ್ಟ್ ಮತ್ತು ಬಿಗಿಯಾದ ಉಡುಪನ್ನು ತಕ್ಷಣ ಸಡಿಲಗೊಳಿಸಿ.',
+        'ವೈದ್ಯರ ಸಲಹೆ ಇದ್ದರೆ 300mg ಆಸ್ಪಿರಿನ್ (Aspirin) ಚೂಯಿಂಗ್ ಮಾತ್ರೆ ನೀಡಿ.',
+        'ರೋಗಿ ಪ್ರಶಾಂತವಾಗಿರಲು ಸಹಾಯ ಮಾಡಿ, ಆಂಬ್ಯುಲೆನ್ಸ್ ಬರುವವರೆಗೆ ಉಸಿರಾಟ ಗಮನಿಸಿ.'
+      ]
+    };
+  } else if (alertTitle.includes('trauma') || alertTitle.includes('bleeding') || alertTitle.includes('hemorrhage')) {
+    return {
+      kannadaTitle: '🚨 ತೀವ್ರ ಗಾಯ ಮತ್ತು ರಕ್ತಸ್ರಾವ ಮುನ್ನೆಚ್ಚರಿಕೆ (High Bleeding Alert)',
+      kannadaAdvice: 'ತಕ್ಷಣ ಸ್ವಚ್ಛ ಬಟ್ಟೆಯಿಂದ ಗಾಯದ ಮೇಲೆ ಭಾರಿ ಒತ್ತಡ ಹಾಕಿ. ಟ್ರೌಮಾ ಸೆಂಟರ್‌ಗೆ ತಲುಪಿಸಿ.',
+      kannadaFirstAid: [
+        'ಸ್ವಚ್ಛ ಬಟ್ಟೆ ಅಥವಾ ಗೇಜ್‌ನಿಂದ ಗಾಯದ ಮೇಲೆ ನೇರವಾಗಿ ಭಾರಿ ಒತ್ತಡ ಹಾಕಿ.',
+        'ಕೈ ಅಥವಾ ಕಾಲಿನ ಗಾಯವಾಗಿದ್ದರೆ ಅದನ್ನು ಹೃದಯಕ್ಕಿಂತ ಮೇಲಕ್ಕೆ ಎತ್ತಿ ಹಿಡಿಯಿರಿ.',
+        'ರೋಗಿಗೆ ಚಳಿ ಆಗದಂತೆ ಬೆಚ್ಚಗಿನ ಹೊದಿಕೆ ಹೊದಿಸಿ.'
+      ]
+    };
+  } else if (alertTitle.includes('respiratory') || alertTitle.includes('breath') || alertTitle.includes('airway')) {
+    return {
+      kannadaTitle: '🚨 ಶ್ವಾಸಕೋಶ ಮತ್ತು ಉಸಿರಾಟದ ತುರ್ತು (Respiratory Distress)',
+      kannadaAdvice: 'ಆಕ್ಸಿಜನ್ ಸೌಲಭ್ಯವಿರುವ ICU ಆಂಬ್ಯುಲೆನ್ಸ್ ತಕ್ಷಣ ಕರೆಸಿ. ರೋಗಿ ಮುಂದೆ ವಾಲಿ ಕುಳಿತುಕೊಳ್ಳಲಿ.',
+      kannadaFirstAid: [
+        'ರೋಗಿಯನ್ನು ಸ್ವಲ್ಪ ಮುಂದೆ ವಾಲಿ ಕುಳಿತುಕೊಳ್ಳಲು ಹೇಳಿ (Tripod position).',
+        'ಇನ್ಹೇಲರ್ (Inhaler) ಇದ್ದರೆ ಬಳಸಲು ಸಹಾಯ ಮಾಡಿ.',
+        'ಕೋಣೆಯ ಕಿಟಕಿ ಮತ್ತು ಬಾಗಿಲುಗಳನ್ನು ತೆರೆದು ಉತ್ತಮ ಗಾಳಿ ಬರುವಂತೆ ಮಾಡಿ.'
+      ]
+    };
+  } else if (alertTitle.includes('stroke') || alertTitle.includes('neuro')) {
+    return {
+      kannadaTitle: '🚨 ಪಾರ್ಶ್ವವಾಯು / ನರರೋಗದ ತುರ್ತು (Stroke Alert F.A.S.T)',
+      kannadaAdvice: 'ಮುಖದ ಕೋಟೆಯಾಗುವುದು ಅಥವಾ ಕೈ ಕಾಲು ಸ್ವಾಧೀನ ತಪ್ಪಿದರೆ ತಕ್ಷಣ ಸ್ಟ್ರೋಕ್ ಸೆಂಟರ್‌ಗೆ ಕರೆದೊಯ್ಯಿರಿ.',
+      kannadaFirstAid: [
+        'ರೋಗ ಲಕ್ಷಣ ಪ್ರಾರಂಭವಾದ ನಿಖರ ಸಮಯವನ್ನು ನೆನಪಿನಲ್ಲಿಡಿ.',
+        'ರೋಗಿಯನ್ನು ಪಕ್ಕಕ್ಕೆ ಮಲಗಿಸಿ (Recovery Position).',
+        'ಯಾವುದೇ ನೀರು, ಆಹಾರ ಅಥವಾ ಮಾತ್ರೆ ನೀಡಬೇಡಿ (ಉಸಿರುಗಟ್ಟುವ ಅಪಾಯ).'
+      ]
+    };
+  } else if (alertTitle.includes('burn')) {
+    return {
+      kannadaTitle: '⚠️ ಶರೀರದ ಸುಟ್ಟ ಗಾಯದ ತುರ್ತು (Burn Trauma Triage)',
+      kannadaAdvice: 'ಸುಟ್ಟ ಜಾಗಕ್ಕೆ ತಕ್ಷಣ 20 ನಿಮಿಷ ತಣ್ಣೀರು ಸುರಿಯಿರಿ. ಬರ್ನ್ ಟ್ರೌಮಾ ಸೆಂಟರ್ ತಲುಪಿಸಿ.',
+      kannadaFirstAid: [
+        'ಸುಟ್ಟ ಭಾಗಕ್ಕೆ ಕನಿಷ್ಠ 20 ನಿಮಿಷ ತಣ್ಣನೆಯ ಹರಿಯುವ ನೀರು ಸುರಿಯಿರಿ.',
+        'ಐಸ್ (ಮಂಜುಗಡ್ಡೆ), ಬೆಣ್ಣೆ ಅಥವಾ ಟೂತ್‌ಪೇಸ್ಟ್ ಹಚ್ಚಬೇಡಿ.',
+        'ಸ್ವಚ್ಛ ಮತ್ತು ತೆಳುವಾದ ಬಟ್ಟೆಯಿಂದ ಸಡಿಲವಾಗಿ ಮುಚ್ಚಿ.'
+      ]
+    };
+  } else {
+    return {
+      kannadaTitle: 'ℹ️ ವೈದ್ಯಕೀಯ ಲಕ್ಷಣಗಳ ವಿಶ್ಲೇಷಣೆ (Medical Diagnosis)',
+      kannadaAdvice: 'ನಿಮ್ಮ ರೋಗಲಕ್ಷಣಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗಿದೆ. ವಿಶ್ರಾಂತಿ ಪಡೆಯಿರಿ ಮತ್ತು ಅಗತ್ಯವಿದ್ದಲ್ಲಿ ವೈದ್ಯರನ್ನು ಸಂಪರ್ಕಿಸಿ.',
+      kannadaFirstAid: [
+        'ಸಾಕಷ್ಟು ನೀರು ಅಥವಾ ಒಆರ್‌ಎಸ್ (ORS) ದ್ರಾವಣವನ್ನು ಕುಡಿಯಿರಿ.',
+        'ಶರೀರಕ್ಕೆ ಸಂಪೂರ್ಣ ವಿಶ್ರಾಂತಿ ನೀಡಿ.',
+        'ಲಕ್ಷಣಗಳು ಹೆಚ್ಚಾದರೆ ತಕ್ಷಣ ಹತ್ತಿರದ ಆಸ್ಪತ್ರೆಗೆ ಭೇಟಿ ನೀಡಿ.'
+      ]
+    };
+  }
+};
+
 export const SymptomChatbot = ({ onSelectCategory, onQuickDispatch }) => {
+  const [selectedLang, setSelectedLang] = useState('en'); // 'en' | 'kn'
   const [messages, setMessages] = useState([
     {
       id: 1,
@@ -364,7 +433,7 @@ export const SymptomChatbot = ({ onSelectCategory, onQuickDispatch }) => {
     scrollToBottom();
   }, [messages, typing]);
 
-  // Voice Input (Speech-to-Text)
+  // Voice Input (Speech-to-Text) - Supports Kannada (kn-IN) and English (en-US)
   const handleVoiceInput = () => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
@@ -380,7 +449,7 @@ export const SymptomChatbot = ({ onSelectCategory, onQuickDispatch }) => {
     const recognition = new SpeechRecognition();
     recognition.continuous = false;
     recognition.interimResults = false;
-    recognition.lang = 'en-US';
+    recognition.lang = selectedLang === 'kn' ? 'kn-IN' : 'en-US';
 
     recognition.onstart = () => setIsListening(true);
     recognition.onresult = (event) => {
@@ -394,8 +463,8 @@ export const SymptomChatbot = ({ onSelectCategory, onQuickDispatch }) => {
     recognition.start();
   };
 
-  // Text-to-Speech Audio Reader
-  const handleSpeakText = (msgId, textContent, firstAidSteps = []) => {
+  // Text-to-Speech Audio Reader (Supports Kannada Voice Out-Loud Speaker Output)
+  const handleSpeakText = (msgId, textContent, firstAidSteps = [], kannadaObj = null, forceLang = null) => {
     if ('speechSynthesis' in window) {
       if (speakingMsgId === msgId) {
         window.speechSynthesis.cancel();
@@ -404,9 +473,28 @@ export const SymptomChatbot = ({ onSelectCategory, onQuickDispatch }) => {
       }
 
       window.speechSynthesis.cancel();
-      const speechText = `${textContent}. Emergency Instructions: ${firstAidSteps.join('. ')}`;
+      
+      const useKn = forceLang === 'kn' || selectedLang === 'kn';
+      let speechText = '';
+
+      if (useKn && kannadaObj) {
+        speechText = `${kannadaObj.kannadaTitle}. ${kannadaObj.kannadaAdvice}. ತುರ್ತು ಪ್ರಥಮ ಚಿಕಿತ್ಸಾ ಹಂತಗಳು: ${kannadaObj.kannadaFirstAid.join('. ')}`;
+      } else {
+        speechText = `${textContent}. Emergency Instructions: ${firstAidSteps.join('. ')}`;
+      }
+
       const utterance = new SpeechSynthesisUtterance(speechText);
-      utterance.rate = 0.95;
+      utterance.rate = 0.92;
+
+      if (useKn) {
+        utterance.lang = 'kn-IN';
+        // Try finding a Kannada voice if browser supports it
+        const voices = window.speechSynthesis.getVoices();
+        const knVoice = voices.find(v => v.lang.includes('kn') || v.name.toLowerCase().includes('kannada') || v.lang.includes('hi'));
+        if (knVoice) utterance.voice = knVoice;
+      } else {
+        utterance.lang = 'en-US';
+      }
 
       utterance.onend = () => setSpeakingMsgId(null);
       utterance.onerror = () => setSpeakingMsgId(null);
@@ -425,33 +513,188 @@ export const SymptomChatbot = ({ onSelectCategory, onQuickDispatch }) => {
     }));
   };
 
-  // Paramedic Summary Report Export
-  const generateParamedicReport = (msg) => {
-    const reportText = `=========================================
-PULSERESCUE AI CLINICAL TRIAGE REPORT
-=========================================
-Generated At: ${new Date().toLocaleString()}
-Alert: ${msg.triage?.alertTitle || 'Clinical Triage Assessment'}
-Triage Severity: ${msg.triage?.urgency || 'MODERATE'} (${msg.triage?.esiLevel || 'ESI Level 3'})
-Clinical Risk Score: ${msg.triage?.clinicalRiskScore || 50}%
+  // Paramedic Summary Report Export & Direct Device File Download
+  const generateParamedicReport = (msg = null) => {
+    let reportText = '';
+    const nowStr = new Date().toLocaleString();
+    const refId = `PR-TRG-${Math.floor(100000 + Math.random() * 900000)}`;
 
-Primary Assessment:
-${msg.text}
+    if (msg && msg.triage) {
+      // Extract exact user reported symptoms
+      let reportedSymptoms = msg.userSymptoms || '';
+      if (!reportedSymptoms) {
+        const msgIdx = messages.findIndex(m => m.id === msg.id);
+        if (msgIdx > 0 && messages[msgIdx - 1].sender === 'user') {
+          reportedSymptoms = messages[msgIdx - 1].text;
+        }
+      }
+      if (!reportedSymptoms) {
+        const userMsgs = messages.filter(m => m.sender === 'user');
+        if (userMsgs.length > 0) {
+          reportedSymptoms = userMsgs.map(m => m.text).join(' | ');
+        } else {
+          reportedSymptoms = 'Medical symptoms described during AI clinical triage.';
+        }
+      }
 
-Recommended Specialty Hospital: ${msg.triage?.recommendedSpecialty || 'General'}
+      const vitalsObj = msg.vitalsSnapshot || vitals || {};
+      const hrText = vitalsObj.hr ? `${vitalsObj.hr} bpm` : 'Not Provided';
+      const spo2Text = vitalsObj.spo2 ? `${vitalsObj.spo2}% SpO2` : 'Not Provided';
+      const tempText = vitalsObj.temp ? `${vitalsObj.temp} °F` : 'Not Provided';
+      const bpText = vitalsObj.bp ? `${vitalsObj.bp} mmHg` : 'Not Provided';
 
-Suspected Differential Diagnoses:
-${msg.triage?.differentialDiagnoses ? msg.triage.differentialDiagnoses.map(d => `- ${d.condition} (${d.probability}): ${d.description}`).join('\n') : 'N/A'}
+      const diffList = msg.triage.differentialDiagnoses && msg.triage.differentialDiagnoses.length > 0
+        ? msg.triage.differentialDiagnoses.map((d, i) => `  ${i + 1}. ${d.condition} [Probability: ${d.probability}]\n     Clinical Description: ${d.description}`).join('\n\n')
+        : '  • No specific differential diagnoses listed.';
 
-Vital Signs Alert:
-${msg.triage?.vitalWarnings && msg.triage.vitalWarnings.length > 0 ? msg.triage.vitalWarnings.join('\n') : 'No acute vital signs warnings reported'}
+      const firstAidList = msg.triage.firstAid && msg.triage.firstAid.length > 0
+        ? msg.triage.firstAid.map((f, i) => {
+            const isDone = completedFirstAid[`${msg.id}-${i}`];
+            return `  [${isDone ? '✓ COMPLETED' : '  PENDING  '}] ${i + 1}. ${f}`;
+          }).join('\n')
+        : '  • Standard supportive clinical care.';
 
-First Aid Protocol:
-${msg.triage?.firstAid ? msg.triage.firstAid.map((f, i) => `${i+1}. ${f}`).join('\n') : 'N/A'}
-=========================================`;
+      const vitalWarns = msg.triage.vitalWarnings && msg.triage.vitalWarnings.length > 0
+        ? msg.triage.vitalWarnings.map(w => `  ${w}`).join('\n')
+        : '  • No acute vital sign anomalies flagged.';
 
-    navigator.clipboard.writeText(reportText);
-    alert('📋 Clinical Triage Report copied to clipboard! Ready to share with paramedics or emergency staff.');
+      const knData = msg.triage.kannada || getKannadaTriage(msg.triage);
+
+      reportText = `================================================================================
+          PULSERESCUE AI - EMERGENCY MEDICAL CLINICAL TRIAGE REPORT          
+================================================================================
+Report Reference ID : ${refId}
+Generated Timestamp  : ${nowStr}
+Emergency Classification : ${msg.triage.urgency || 'MODERATE'}
+Clinical ESI Level   : ${msg.triage.esiLevel || 'ESI Level 3'}
+Clinical Risk Score  : ${msg.triage.clinicalRiskScore || 50}% Emergency Severity Rating
+Recommended Specialty : ${msg.triage.recommendedSpecialty || 'General Emergency'}
+Immediate Action     : ${msg.triage.immediateActionRequired ? '🚨 YES - IMMEDIATE RESUSCITATIVE / ALS AMBULANCE REQUIRED' : 'Urgent Clinical Evaluation Advised'}
+
+--------------------------------------------------------------------------------
+1. PATIENT REPORTED EMERGENCY & SYMPTOMS
+--------------------------------------------------------------------------------
+Chief Emergency Complaint & Symptoms Described by Patient:
+  "${reportedSymptoms}"
+
+--------------------------------------------------------------------------------
+2. PATIENT VITAL SIGNS & CRITICAL ALERTS
+--------------------------------------------------------------------------------
+• Heart Rate (Pulse)   : ${hrText}
+• Oxygen Saturation    : ${spo2Text}
+• Body Temperature     : ${tempText}
+• Blood Pressure       : ${bpText}
+
+Vital Sign Alerts & Warnings:
+${vitalWarns}
+
+--------------------------------------------------------------------------------
+3. AI CLINICAL ASSESSMENT & TRIAGE DIAGNOSIS
+--------------------------------------------------------------------------------
+Alert Title : ${msg.triage.alertTitle || 'Clinical Assessment'}
+
+Primary Clinical Recommendation:
+  ${msg.text}
+
+--------------------------------------------------------------------------------
+4. SUSPECTED DIFFERENTIAL DIAGNOSES MATRIX
+--------------------------------------------------------------------------------
+${diffList}
+
+--------------------------------------------------------------------------------
+5. EMERGENCY FIRST AID PROTOCOL & STEPS CHECKLIST
+--------------------------------------------------------------------------------
+${firstAidList}
+
+--------------------------------------------------------------------------------
+6. REGIONAL EMERGENCY GUIDANCE (Kannada / ಕನ್ನಡ)
+--------------------------------------------------------------------------------
+• ತುರ್ತು ಶೀರ್ಷಿಕೆ (Title) : ${knData.kannadaTitle || 'ವೈದ್ಯಕೀಯ ಉಲ್ಲೇಖ'}
+• ತುರ್ತು ಸಲಹೆ (Advice) : ${knData.kannadaAdvice || 'ತಕ್ಷಣ ವೈದ್ಯರನ್ನು ಸಂಪರ್ಕಿಸಿ.'}
+• ಪ್ರಥಮ ಚಿಕಿತ್ಸೆ (First Aid):
+${knData.kannadaFirstAid ? knData.kannadaFirstAid.map(k => `  - ${k}`).join('\n') : '  - ಸಮೀಪದ ವೈದ್ಯರನ್ನು ಸಂಪರ್ಕಿಸಿ.'}
+
+--------------------------------------------------------------------------------
+7. HANDOVER NOTES FOR FIRST RESPONDERS, PARAMEDICS & ER NURSES
+--------------------------------------------------------------------------------
+• Triage Priority: ${msg.triage.urgency === 'CRITICAL' ? 'RED CODE / IMMEDIATE RESUSCITATION (PRIORITY 1)' : 'YELLOW CODE / URGENT MEDICAL EVALUATION (PRIORITY 2)'}
+• Target Specialty Facility: ${msg.triage.recommendedSpecialty || 'General Emergency'} Hospital Unit
+• Instructions: Keep patient immobilized in a comfortable position, safeguard airway, and re-assess vital signs every 5 minutes during transit.
+
+================================================================================
+           PulseRescue AI Emergency Medical Response System                
+================================================================================`;
+    } else {
+      // Full Chat Session Emergency Report Export
+      const userMsgs = messages.filter(m => m.sender === 'user');
+      const botMsgs = messages.filter(m => m.sender === 'bot' && m.triage);
+      const allSymptoms = userMsgs.map(m => m.text).join('\n  - ');
+
+      reportText = `================================================================================
+          PULSERESCUE AI - FULL SESSION EMERGENCY MEDICAL REPORT           
+================================================================================
+Report Reference ID : ${refId}
+Generated Timestamp  : ${nowStr}
+Total Queries Evaluated: ${userMsgs.length}
+
+--------------------------------------------------------------------------------
+1. PATIENT REPORTED EMERGENCY & ALL SYMPTOMS LOG
+--------------------------------------------------------------------------------
+Symptoms Logged in Session:
+  - ${allSymptoms || 'No symptoms logged'}
+
+--------------------------------------------------------------------------------
+2. RECORDED PATIENT VITAL SIGNS
+--------------------------------------------------------------------------------
+• Heart Rate   : ${vitals.hr ? `${vitals.hr} bpm` : 'Not Provided'}
+• Oxygen SpO2  : ${vitals.spo2 ? `${vitals.spo2}%` : 'Not Provided'}
+• Body Temp    : ${vitals.temp ? `${vitals.temp} °F` : 'Not Provided'}
+
+--------------------------------------------------------------------------------
+3. AI CLINICAL TRIAGE ASSESSMENTS & RECOMMENDATIONS
+--------------------------------------------------------------------------------
+${botMsgs.map((b, i) => `--- Assessment #${i + 1}: ${b.triage?.alertTitle} ---
+Symptoms Input : "${b.userSymptoms || 'Reported symptoms'}"
+Severity Rating: ${b.triage?.urgency} | Risk Index: ${b.triage?.clinicalRiskScore}%
+Recommended Specialty: ${b.triage?.recommendedSpecialty}
+Clinical Recommendation: ${b.text}
+First Aid Checklist:
+${b.triage?.firstAid ? b.triage.firstAid.map(f => `  - ${f}`).join('\n') : '  - Standard supportive care'}
+`).join('\n\n')}
+
+================================================================================
+           PulseRescue AI Emergency Medical Response System                
+================================================================================`;
+    }
+
+    // 1. Trigger File Download to User's Device
+    try {
+      const blob = new Blob([reportText], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      const urgencyLabel = msg?.triage?.urgency || 'EMERGENCY';
+      const cleanFileName = `Emergency_Medical_Report_${urgencyLabel}_${new Date().toISOString().slice(0, 10)}.txt`;
+      link.download = cleanFileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      console.error('File download error:', err);
+    }
+
+    // 2. Also Copy Text to Clipboard
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(reportText);
+      }
+    } catch (e) {
+      // Clipboard copy fails silently if unsupported
+    }
+
+    // 3. User Confirmation Alert
+    alert(`📥 Emergency Medical Triage Report Downloaded Successfully!\n\n• File saved to your device downloads folder.\n• Full details include your reported symptoms, vitals, triage risk score, differential diagnoses & paramedic first-aid steps.\n• Content has also been copied to clipboard for instant sharing.`);
   };
 
   const handleSend = async (symptomText = null) => {
@@ -483,6 +726,8 @@ ${msg.triage?.firstAid ? msg.triage.firstAid.map((f, i) => `${i+1}. ${f}`).join(
         const botMsg = {
           id: Date.now() + 1,
           sender: 'bot',
+          userSymptoms: text,
+          vitalsSnapshot: { ...vitals },
           text: primaryAdvice,
           triage: {
             urgency,
@@ -511,12 +756,15 @@ ${msg.triage?.firstAid ? msg.triage.firstAid.map((f, i) => `${i+1}. ${f}`).join(
       // Local Clinical Triage Fallback
       const analysis = analyzeLocalSymptoms(text, vitals);
       const { urgency, esiLevel, clinicalRiskScore, alertTitle, primaryAdvice, recommendedSpecialty, firstAid, immediateActionRequired, differentialDiagnoses, vitalWarnings, interactiveQuestions, followUps } = analysis;
+      const kannadaObj = getKannadaTriage(analysis);
 
       setMessages(prev => [
         ...prev,
         {
           id: Date.now() + 1,
           sender: 'bot',
+          userSymptoms: text,
+          vitalsSnapshot: { ...vitals },
           text: primaryAdvice,
           triage: {
             urgency,
@@ -528,7 +776,8 @@ ${msg.triage?.firstAid ? msg.triage.firstAid.map((f, i) => `${i+1}. ${f}`).join(
             immediateActionRequired,
             differentialDiagnoses,
             vitalWarnings,
-            interactiveQuestions
+            interactiveQuestions,
+            kannada: kannadaObj
           },
           suggestions: followUps || [
             'What specific specialty hospital is near me?',
@@ -580,6 +829,30 @@ ${msg.triage?.firstAid ? msg.triage.firstAid.map((f, i) => `${i+1}. ${f}`).join(
             </div>
 
             <div className="flex items-center gap-2">
+              {/* Language Switcher Toggle */}
+              <div className="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 text-[11px] font-extrabold">
+                <button
+                  type="button"
+                  onClick={() => setSelectedLang('en')}
+                  className={`px-2.5 py-1 rounded-lg transition-all ${
+                    selectedLang === 'en' ? 'bg-red-600 text-white shadow font-black' : 'text-slate-400 hover:text-white'
+                  }`}
+                  title="Switch Chatbot & Voice Speaker to English"
+                >
+                  🇬🇧 English
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedLang('kn')}
+                  className={`px-2.5 py-1 rounded-lg transition-all ${
+                    selectedLang === 'kn' ? 'bg-red-600 text-white shadow font-black' : 'text-slate-400 hover:text-white'
+                  }`}
+                  title="Switch Chatbot & Voice Speaker to Kannada (ಕನ್ನಡ)"
+                >
+                  🇮🇳 ಕನ್ನಡ
+                </button>
+              </div>
+
               <button
                 onClick={() => setShowVitalsBar(!showVitalsBar)}
                 className={`px-3 py-1.5 border text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 ${
@@ -588,6 +861,15 @@ ${msg.triage?.firstAid ? msg.triage.firstAid.map((f, i) => `${i+1}. ${f}`).join(
               >
                 <Activity className="w-4 h-4 text-red-400" />
                 <span>Patient Vitals</span>
+              </button>
+
+              <button
+                onClick={() => generateParamedicReport(null)}
+                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 hover:border-red-500 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5"
+                title="Download full emergency medical report of all symptoms and vitals to device"
+              >
+                <FileText className="w-4 h-4 text-red-400" />
+                <span className="hidden sm:inline">Export Full Report</span>
               </button>
 
               <button
@@ -676,25 +958,36 @@ ${msg.triage?.firstAid ? msg.triage.firstAid.map((f, i) => `${i+1}. ${f}`).join(
                     }`}
                   >
                     <p>{msg.text}</p>
-                    <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-800/60">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mt-2 pt-2 border-t border-slate-800/60">
                       {msg.sender === 'bot' && (
-                        <button
-                          onClick={() => handleSpeakText(msg.id, msg.text, msg.triage?.firstAid || [])}
-                          className="inline-flex items-center gap-1 text-[11px] text-red-400 hover:text-red-300 font-bold"
-                          title="Read out loud emergency instructions"
-                        >
-                          {speakingMsgId === msg.id ? (
-                            <>
-                              <VolumeX className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
-                              <span className="text-amber-400">Stop Speaking</span>
-                            </>
-                          ) : (
-                            <>
-                              <Volume2 className="w-3.5 h-3.5" />
-                              <span>Listen Audio</span>
-                            </>
-                          )}
-                        </button>
+                        <div className="flex items-center gap-3">
+                          <button
+                            onClick={() => handleSpeakText(msg.id, msg.text, msg.triage?.firstAid || [], msg.triage?.kannada || getKannadaTriage(msg.triage), 'en')}
+                            className="inline-flex items-center gap-1 text-[11px] text-red-400 hover:text-red-300 font-bold"
+                            title="Read out loud emergency instructions in English"
+                          >
+                            {speakingMsgId === msg.id ? (
+                              <>
+                                <VolumeX className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
+                                <span className="text-amber-400">Stop Speaking</span>
+                              </>
+                            ) : (
+                              <>
+                                <Volume2 className="w-3.5 h-3.5" />
+                                <span>🔊 Listen (English)</span>
+                              </>
+                            )}
+                          </button>
+
+                          <button
+                            onClick={() => handleSpeakText(msg.id, msg.text, msg.triage?.firstAid || [], msg.triage?.kannada || getKannadaTriage(msg.triage), 'kn')}
+                            className="inline-flex items-center gap-1 text-[11px] text-emerald-400 hover:text-emerald-300 font-extrabold bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-500/40"
+                            title="ಕನ್ನಡದಲ್ಲಿ ಧ್ವನಿ ಕೇಳಿ (Read out loud in Kannada Voice)"
+                          >
+                            <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>🔊 ಕನ್ನಡ ಆಡಿಯೋ (Kannada Voice)</span>
+                          </button>
+                        </div>
                       )}
                       <span className="text-[10px] text-slate-400 font-mono ml-auto">
                         {msg.timestamp}
@@ -741,6 +1034,49 @@ ${msg.triage?.firstAid ? msg.triage.firstAid.map((f, i) => `${i+1}. ${f}`).join(
                           </div>
                         )}
                       </div>
+
+                      {/* Kannada Emergency Description & Audio Box */}
+                      {(() => {
+                        const knData = msg.triage.kannada || getKannadaTriage(msg.triage);
+                        return (
+                          <div className="bg-emerald-950/40 border-2 border-emerald-500/50 rounded-2xl p-3.5 space-y-2.5 shadow-lg">
+                            <div className="flex items-center justify-between gap-2 border-b border-emerald-500/30 pb-2">
+                              <span className="text-xs font-black text-emerald-300 flex items-center gap-1.5">
+                                🇮🇳 ಕನ್ನಡ ವೈದ್ಯಕೀಯ ಮಾರ್ಗದರ್ಶಿ (Kannada Emergency Guidance):
+                              </span>
+                              <button
+                                onClick={() => handleSpeakText(msg.id, msg.text, msg.triage?.firstAid || [], knData, 'kn')}
+                                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold rounded-lg shadow flex items-center gap-1 transition-all"
+                                title="ಧ್ವನಿ ಮೂಲಕ ಕನ್ನಡದಲ್ಲಿ ಪೂರ್ಣ ಸಲಹೆ ಕೇಳಿ"
+                              >
+                                <Volume2 className="w-3.5 h-3.5" />
+                                <span>🔊 ಕನ್ನಡದಲ್ಲಿ ಆಡಿಯೋ ಕೇಳಿ</span>
+                              </button>
+                            </div>
+
+                            <p className="text-xs font-extrabold text-amber-300">
+                              {knData.kannadaTitle}
+                            </p>
+                            <p className="text-xs font-semibold text-slate-200 leading-relaxed bg-slate-950/60 p-2.5 rounded-xl border border-slate-800">
+                              {knData.kannadaAdvice}
+                            </p>
+
+                            <div className="space-y-1">
+                              <span className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider block">
+                                ತುರ್ತು ಪ್ರಥಮ ಚಿಕಿತ್ಸಾ ಹಂತಗಳು (Kannada First Aid):
+                              </span>
+                              <div className="space-y-1">
+                                {knData.kannadaFirstAid.map((step, sIdx) => (
+                                  <p key={sIdx} className="text-xs text-slate-300 font-medium flex items-start gap-1.5">
+                                    <span className="text-emerald-400 font-bold shrink-0">•</span>
+                                    <span>{step}</span>
+                                  </p>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()}
 
                       {/* Vital Signs Warning Banner if any */}
                       {msg.triage.vitalWarnings && msg.triage.vitalWarnings.length > 0 && (
