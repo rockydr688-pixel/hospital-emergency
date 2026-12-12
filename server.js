@@ -322,7 +322,8 @@ function inferSpecialtiesFromName(name, idx) {
   return Array.from(new Set(specs));
 }
 
-function extractOsmPhone(tags = {}) {
+function extractOsmPhone(tags) {
+  if (!tags || typeof tags !== 'object') return null;
   const candidates = [
     tags['emergency:phone'],
     tags['phone:emergency'],
@@ -560,12 +561,17 @@ app.get('/api/hospitals', async (req, res) => {
     for (const overpassUrl of overpassEndpoints) {
       try {
         const response = await fetch(overpassUrl, {
-          headers: { 'User-Agent': 'PulseRescueAI/1.0' },
-          signal: AbortSignal.timeout(9000)
+          headers: {
+            'User-Agent': 'PulseRescueAI/1.0',
+            'Accept': 'application/json'
+          },
+          signal: AbortSignal.timeout(6000)
         });
         if (!response.ok) continue;
 
-        const data = await response.json();
+        const rawText = await response.text();
+        if (!rawText.trim().startsWith('{')) continue;
+        const data = JSON.parse(rawText);
         if (data.elements && data.elements.length > 0) {
           const realHospitals = data.elements
             .filter(el => el.tags && (el.tags.name || el.tags['name:en']))
@@ -639,7 +645,7 @@ app.get('/api/hospitals', async (req, res) => {
           const nomHospitals = nomData.map((item, idx) => {
             const hLat = parseFloat(item.lat);
             const hLng = parseFloat(item.lon);
-            const rawName = item.display_name.split(',')[0];
+            const rawName = item.name || item.display_name.split(',')[0];
             const address = item.display_name.split(',').slice(1, 3).join(',').trim() || 'Nearby Emergency Zone';
             const phone = extractOsmPhone(item.extratags);
             const d = calculateDist(userLat, userLng, hLat, hLng);

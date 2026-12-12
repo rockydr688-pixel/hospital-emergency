@@ -4,7 +4,8 @@ import L from 'leaflet';
 import { Building2, PhoneCall, Navigation, Star, Bed, ShieldAlert, HeartPulse, Search, Filter, Compass, ArrowRight, CheckCircle2, AlertTriangle, MapPin, Target, ExternalLink } from 'lucide-react';
 import { useLocation, calculateDistanceKm } from '../context/LocationContext';
 
-const extractOsmPhone = (tags = {}) => {
+const extractOsmPhone = (tags) => {
+  if (!tags || typeof tags !== 'object') return null;
   const candidates = [
     tags['emergency:phone'],
     tags['phone:emergency'],
@@ -127,100 +128,114 @@ export const HospitalLocator = ({ selectedEmergencyCategory, setSelectedEmergenc
 
   const fetchHospitals = async () => {
     setLoading(true);
-    try {
-      // 1. Fetch live nearby hospitals from backend API within radiusKm
-      let url = `http://localhost:5000/api/hospitals?lat=${userLat}&lng=${userLng}&radius=${radiusKm}&`;
-      if (selectedEmergencyCategory && selectedEmergencyCategory !== 'All') {
-        url += `specialty=${selectedEmergencyCategory}&`;
-      }
-      if (searchQuery) {
-        url += `query=${encodeURIComponent(searchQuery)}&`;
-      }
-
-      const res = await fetch(url);
-      const data = await res.json();
-      if (data.success && Array.isArray(data.data)) {
-        const withDist = applyNearbyFilters(
-          data.data.map((h) => {
-            const d = calculateDistanceKm(userLat, userLng, h.lat, h.lng);
-            return {
-              ...h,
-              distanceKm: d,
-              etaMinutes: Math.max(2, Math.round(d * 2.5 + 2))
-            };
-          })
-        );
-
-        if (withDist.length > 0 || data.source === 'google_places' || data.source === 'overpass_gps' || data.source === 'nominatim_bounded') {
-          commitHospitalResults(withDist);
-          setLoading(false);
-          return;
+    const isLocalHost = typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+    if (isLocalHost) {
+      try {
+        // 1. Fetch live nearby hospitals from local backend API within radiusKm
+        let url = `http://localhost:5000/api/hospitals?lat=${userLat}&lng=${userLng}&radius=${radiusKm}&`;
+        if (selectedEmergencyCategory && selectedEmergencyCategory !== 'All') {
+          url += `specialty=${selectedEmergencyCategory}&`;
         }
+        if (searchQuery) {
+          url += `query=${encodeURIComponent(searchQuery)}&`;
+        }
+
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.success && Array.isArray(data.data)) {
+          const withDist = applyNearbyFilters(
+            data.data.map((h) => {
+              const d = calculateDistanceKm(userLat, userLng, h.lat, h.lng);
+              return {
+                ...h,
+                distanceKm: d,
+                etaMinutes: Math.max(2, Math.round(d * 2.5 + 2))
+              };
+            })
+          );
+
+          if (withDist.length > 0 || data.source === 'google_places' || data.source === 'overpass_gps' || data.source === 'nominatim_bounded') {
+            commitHospitalResults(withDist);
+            setLoading(false);
+            return;
+          }
+        }
+      } catch (err) {
+        console.warn('Backend API offline, using direct OpenStreetMap Overpass & Nominatim search:', err);
       }
-    } catch (err) {
-      console.warn('Backend API offline, using direct OpenStreetMap Overpass & Nominatim search:', err);
     }
 
     // 2. Fetch live real hospitals directly from OpenStreetMap Overpass API around user's lat/lng
     try {
       const radiusMeters = Math.round(radiusKm * 1000);
       const overpassQuery = `[out:json][timeout:8];(nwr["amenity"="hospital"](around:${radiusMeters},${userLat},${userLng});nwr["healthcare"="hospital"](around:${radiusMeters},${userLat},${userLng}););out center 60;`;
-      const overpassUrl = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(overpassQuery)}`;
-      const opRes = await fetch(overpassUrl);
-      if (opRes.ok) {
-        const opData = await opRes.json();
-        if (opData.elements && opData.elements.length > 0) {
-          const realOverpassHospitals = opData.elements
-            .filter(el => el.tags && (el.tags.name || el.tags['name:en']))
-            .map((el, idx) => {
-              const hLat = el.lat ?? el.center?.lat;
-              const hLng = el.lon ?? el.center?.lon;
-              const name = el.tags.name || el.tags['name:en'] || 'Emergency Medical Center';
-              const road = el.tags['addr:street'] || el.tags['addr:full'] || el.tags['addr:suburb'] || el.tags['addr:district'] || 'Medical District';
-              const city = el.tags['addr:city'] || location.city || '';
-              const address = road + (city ? `, ${city}` : '');
-              const phone = extractOsmPhone(el.tags);
-              const links = buildGoogleLinks(name, address, hLat, hLng);
-              
-              const specs = ['Trauma', 'ICU'];
-              if (name.toLowerCase().includes('heart') || name.toLowerCase().includes('cardiac') || idx % 2 === 0) specs.push('Cardiac');
-              if (name.toLowerCase().includes('child') || name.toLowerCase().includes('pediatric') || idx % 3 === 0) specs.push('Pediatrics');
-              if (name.toLowerCase().includes('neuro') || idx % 4 === 0) specs.push('Neurology');
-              if (name.toLowerCase().includes('burn') || idx % 5 === 0) specs.push('Burns');
+      const overpassEndpoints = [
+        `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(overpassQuery)}`,
+        `https://overpass.kumi.systems/api/interpreter?data=${encodeURIComponent(overpassQuery)}`
+      ];
 
-              const dist = calculateDistanceKm(userLat, userLng, hLat, hLng);
+      for (const overpassUrl of overpassEndpoints) {
+        try {
+          const opRes = await fetch(overpassUrl);
+          if (!opRes.ok) continue;
+          const rawText = await opRes.text();
+          if (!rawText.trim().startsWith('{')) continue;
+          const opData = JSON.parse(rawText);
+          if (opData.elements && opData.elements.length > 0) {
+            const realOverpassHospitals = opData.elements
+              .filter(el => el.tags && (el.tags.name || el.tags['name:en']))
+              .map((el, idx) => {
+                const hLat = el.lat ?? el.center?.lat;
+                const hLng = el.lon ?? el.center?.lon;
+                const name = el.tags.name || el.tags['name:en'] || 'Emergency Medical Center';
+                const road = el.tags['addr:street'] || el.tags['addr:full'] || el.tags['addr:suburb'] || el.tags['addr:district'] || 'Medical District';
+                const city = el.tags['addr:city'] || location.city || '';
+                const address = road + (city ? `, ${city}` : '');
+                const phone = extractOsmPhone(el.tags);
+                const links = buildGoogleLinks(name, address, hLat, hLng);
 
-              return {
-                id: `real-osm-${el.id || idx}`,
-                name: name,
-                tagline: el.tags.emergency === 'yes' ? '24/7 Level-1 Emergency Trauma Center' : 'Specialized Emergency Hospital & ICU',
-                address,
-                lat: hLat,
-                lng: hLng,
-                distanceKm: dist,
-                etaMinutes: Math.max(2, Math.round(dist * 2.5 + 2)),
-                emergencyPhone: phone,
-                receptionPhone: phone,
-                phoneSource: phone ? 'osm_verified' : 'unavailable',
-                googleSearchUrl: links.googleSearchUrl,
-                googleMapsUrl: links.googleMapsUrl,
-                rating: (4.6 + (idx % 4) * 0.1).toFixed(1),
-                reviewsCount: 650 + idx * 140,
-                specialties: Array.from(new Set(specs)),
-                bedsAvailable: { icu: 6 + (idx % 6), ventilator: 4 + (idx % 4), general: 22 + (idx % 15) },
-                open24x7: true,
-                traumaLevel: el.tags.emergency === 'yes' ? 'Level 1 Trauma' : 'Level 2 Trauma',
-                ambulanceStandby: 4 + (idx % 3),
-                image: 'https://images.unsplash.com/photo-1587351021759-3e566b6af7cc?auto=format&fit=crop&w=600&q=80'
-              };
-            });
+                const specs = ['Trauma', 'ICU'];
+                if (name.toLowerCase().includes('heart') || name.toLowerCase().includes('cardiac') || idx % 2 === 0) specs.push('Cardiac');
+                if (name.toLowerCase().includes('child') || name.toLowerCase().includes('pediatric') || idx % 3 === 0) specs.push('Pediatrics');
+                if (name.toLowerCase().includes('neuro') || idx % 4 === 0) specs.push('Neurology');
+                if (name.toLowerCase().includes('burn') || idx % 5 === 0) specs.push('Burns');
 
-          const filtered = applyNearbyFilters(realOverpassHospitals);
-          if (filtered.length > 0) {
-            commitHospitalResults(filtered);
-            setLoading(false);
-            return;
+                const dist = calculateDistanceKm(userLat, userLng, hLat, hLng);
+
+                return {
+                  id: `real-osm-${el.id || idx}`,
+                  name: name,
+                  tagline: el.tags.emergency === 'yes' ? '24/7 Level-1 Emergency Trauma Center' : 'Specialized Emergency Hospital & ICU',
+                  address,
+                  lat: hLat,
+                  lng: hLng,
+                  distanceKm: dist,
+                  etaMinutes: Math.max(2, Math.round(dist * 2.5 + 2)),
+                  emergencyPhone: phone,
+                  receptionPhone: phone,
+                  phoneSource: phone ? 'osm_verified' : 'unavailable',
+                  googleSearchUrl: links.googleSearchUrl,
+                  googleMapsUrl: links.googleMapsUrl,
+                  rating: (4.6 + (idx % 4) * 0.1).toFixed(1),
+                  reviewsCount: 650 + idx * 140,
+                  specialties: Array.from(new Set(specs)),
+                  bedsAvailable: { icu: 6 + (idx % 6), ventilator: 4 + (idx % 4), general: 22 + (idx % 15) },
+                  open24x7: true,
+                  traumaLevel: el.tags.emergency === 'yes' ? 'Level 1 Trauma' : 'Level 2 Trauma',
+                  ambulanceStandby: 4 + (idx % 3),
+                  image: 'https://images.unsplash.com/photo-1587351021759-3e566b6af7cc?auto=format&fit=crop&w=600&q=80'
+                };
+              });
+
+            const filtered = applyNearbyFilters(realOverpassHospitals);
+            if (filtered.length > 0) {
+              commitHospitalResults(filtered);
+              setLoading(false);
+              return;
+            }
           }
+        } catch (endpointErr) {
+          console.warn('Overpass endpoint error:', endpointErr);
         }
       }
     } catch (opErr) {
@@ -240,7 +255,7 @@ export const HospitalLocator = ({ selectedEmergencyCategory, setSelectedEmergenc
           const nomHospitals = nomData.map((item, idx) => {
             const hLat = parseFloat(item.lat);
             const hLng = parseFloat(item.lon);
-            const rawName = item.display_name.split(',')[0];
+            const rawName = item.name || item.display_name.split(',')[0];
             const address = item.display_name.split(',').slice(1, 3).join(',') || location.address || 'Emergency Response Zone';
             const dist = calculateDistanceKm(userLat, userLng, hLat, hLng);
             const phone = extractOsmPhone(item.extratags);
