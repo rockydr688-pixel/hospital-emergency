@@ -19,10 +19,12 @@ export const calculateDistanceKm = (lat1, lon1, lat2, lon2) => {
 const DEFAULT_LOCATION = {
   lat: 28.6139,
   lng: 77.2090,
-  address: 'Central Metro District (Lat: 28.6139, Lng: 77.2090)',
-  city: 'Central Metro',
+  address: 'Central Metro District (Default Fallback)',
+  city: 'New Delhi (Default)',
   isGps: false,
   isIp: false,
+  isManual: false,
+  isDefault: true,
   loading: false,
   error: null,
   detectedAt: null
@@ -34,7 +36,7 @@ export const LocationProvider = ({ children }) => {
       const saved = localStorage.getItem('wardrobe_user_location');
       if (saved) {
         const parsed = JSON.parse(saved);
-        return { ...DEFAULT_LOCATION, ...parsed, loading: false };
+        return { ...DEFAULT_LOCATION, ...parsed, isDefault: false, loading: false };
       }
     } catch (e) {
       console.error('Error reading saved location:', e);
@@ -73,47 +75,67 @@ export const LocationProvider = ({ children }) => {
 
   // IP-based Geolocation Fallback
   const fetchIpLocation = async () => {
-    try {
-      // Try ipapi.co first
-      const res = await fetch('https://ipapi.co/json/');
-      if (res.ok) {
-        const data = await res.json();
-        if (data.latitude && data.longitude) {
-          const formatted = `${data.city || ''}, ${data.region || ''} ${data.country_name || ''}`.trim();
-          return {
-            lat: data.latitude,
-            lng: data.longitude,
-            address: formatted || `${data.city || 'Metro Area'} (IP Located)`,
-            city: data.city || 'Metro Area',
-            isGps: false,
-            isIp: true,
-            error: 'GPS disabled. Used IP location.'
-          };
-        }
+    const ipProviders = [
+      {
+        url: 'https://ipwho.is/',
+        parse: (d) => d.success !== false && d.latitude && d.longitude ? {
+          lat: d.latitude,
+          lng: d.longitude,
+          city: d.city || 'Metro Area',
+          address: [d.city, d.region, d.country].filter(Boolean).join(', ')
+        } : null
+      },
+      {
+        url: 'https://get.geojs.io/v1/ip/geo.json',
+        parse: (d) => d.latitude && d.longitude ? {
+          lat: parseFloat(d.latitude),
+          lng: parseFloat(d.longitude),
+          city: d.city || 'Metro Area',
+          address: [d.city, d.region, d.country].filter(Boolean).join(', ')
+        } : null
+      },
+      {
+        url: 'https://ipapi.co/json/',
+        parse: (d) => d.latitude && d.longitude ? {
+          lat: d.latitude,
+          lng: d.longitude,
+          city: d.city || 'Metro Area',
+          address: [d.city, d.region, d.country_name].filter(Boolean).join(', ')
+        } : null
+      },
+      {
+        url: 'http://ip-api.com/json/?fields=status,country,regionName,city,lat,lon',
+        parse: (d) => d.status === 'success' && d.lat && d.lon ? {
+          lat: d.lat,
+          lng: d.lon,
+          city: d.city || 'Metro Area',
+          address: [d.city, d.regionName, d.country].filter(Boolean).join(', ')
+        } : null
       }
-    } catch (err) {
-      console.warn('ipapi.co failed, trying ip-api.com fallback:', err);
-    }
+    ];
 
-    try {
-      // Secondary fallback to ip-api.com
-      const res2 = await fetch('http://ip-api.com/json/?fields=status,country,regionName,city,lat,lon');
-      if (res2.ok) {
-        const data2 = await res2.json();
-        if (data2.status === 'success' && data2.lat && data2.lon) {
+    for (const provider of ipProviders) {
+      try {
+        const res = await fetch(provider.url);
+        if (!res.ok) continue;
+        const data = await res.json();
+        const parsed = provider.parse(data);
+        if (parsed && Number.isFinite(parsed.lat) && Number.isFinite(parsed.lng)) {
           return {
-            lat: data2.lat,
-            lng: data2.lon,
-            address: `${data2.city}, ${data2.regionName} (IP Located)`,
-            city: data2.city,
+            lat: parsed.lat,
+            lng: parsed.lng,
+            address: parsed.address || `${parsed.city} (IP Located)`,
+            city: parsed.city,
             isGps: false,
             isIp: true,
-            error: 'GPS disabled. Used IP location.'
+            isManual: false,
+            isDefault: false,
+            error: 'GPS unavailable. Using approximate IP location.'
           };
         }
+      } catch (err) {
+        console.warn(`IP location provider failed (${provider.url}):`, err);
       }
-    } catch (err2) {
-      console.warn('IP location secondary fallback failed:', err2);
     }
 
     return null;
@@ -129,7 +151,7 @@ export const LocationProvider = ({ children }) => {
           navigator.geolocation.getCurrentPosition(resolve, reject, {
             enableHighAccuracy: true,
             timeout: 8000,
-            maximumAge: 0
+            maximumAge: 60000
           });
         });
 
@@ -147,6 +169,8 @@ export const LocationProvider = ({ children }) => {
           city: geoResult.city,
           isGps: true,
           isIp: false,
+          isManual: false,
+          isDefault: false,
           loading: false,
           error: null,
           detectedAt: new Date().toISOString()
@@ -181,7 +205,7 @@ export const LocationProvider = ({ children }) => {
     const fallbackLoc = {
       ...DEFAULT_LOCATION,
       loading: false,
-      error: 'Geolocation unavailable. Default metro location set.'
+      error: 'Geolocation unavailable. Please allow GPS or use "Set City" to set your area.'
     };
     setLocation(fallbackLoc);
     return fallbackLoc;
@@ -195,6 +219,8 @@ export const LocationProvider = ({ children }) => {
       city: city || address,
       isGps: false,
       isIp: false,
+      isManual: true,
+      isDefault: false,
       loading: false,
       error: null,
       detectedAt: new Date().toISOString()
@@ -205,11 +231,16 @@ export const LocationProvider = ({ children }) => {
     } catch (e) {}
   };
 
-  // Auto-detect on initial load if location hasn't been set yet
+  // Auto-detect on initial load unless user manually pinned a location
   useEffect(() => {
-    if (!localStorage.getItem('wardrobe_user_location')) {
-      detectLocation();
-    }
+    try {
+      const saved = localStorage.getItem('wardrobe_user_location');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.isManual) return;
+      }
+    } catch (e) {}
+    detectLocation();
   }, []);
 
   return (

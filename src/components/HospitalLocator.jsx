@@ -1,8 +1,36 @@
 import React, { useState, useEffect } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, Circle, useMap } from 'react-leaflet';
 import L from 'leaflet';
-import { Building2, PhoneCall, Navigation, Star, Bed, ShieldAlert, HeartPulse, Search, Filter, Compass, ArrowRight, CheckCircle2, AlertTriangle, MapPin, Target } from 'lucide-react';
+import { Building2, PhoneCall, Navigation, Star, Bed, ShieldAlert, HeartPulse, Search, Filter, Compass, ArrowRight, CheckCircle2, AlertTriangle, MapPin, Target, ExternalLink } from 'lucide-react';
 import { useLocation, calculateDistanceKm } from '../context/LocationContext';
+
+const extractOsmPhone = (tags = {}) => {
+  const candidates = [
+    tags['emergency:phone'],
+    tags['phone:emergency'],
+    tags.phone,
+    tags['contact:phone'],
+    tags['contact:mobile'],
+    tags['operator:phone'],
+    tags['phone:IN'],
+    tags['phone:US']
+  ];
+  for (const val of candidates) {
+    if (typeof val === 'string' && val.trim()) {
+      return val.split(';')[0].trim();
+    }
+  }
+  return null;
+};
+
+const buildGoogleLinks = (name, address, lat, lng) => {
+  const searchQ = [name, address, 'emergency phone number'].filter(Boolean).join(' ');
+  const mapsQ = [name, address].filter(Boolean).join(' ');
+  return {
+    googleSearchUrl: `https://www.google.com/search?q=${encodeURIComponent(searchQ)}`,
+    googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQ || `${lat},${lng}`)}`
+  };
+};
 
 // Custom Leaflet Icons for User and Hospitals
 const userIcon = L.divIcon({
@@ -41,6 +69,7 @@ export const HospitalLocator = ({ selectedEmergencyCategory, setSelectedEmergenc
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedHospital, setSelectedHospital] = useState(null);
   const [activeRoute, setActiveRoute] = useState(null);
+  const [radiusKm, setRadiusKm] = useState(10);
 
   const userLat = location?.lat || 28.6139;
   const userLng = location?.lng || 77.2090;
@@ -50,19 +79,57 @@ export const HospitalLocator = ({ selectedEmergencyCategory, setSelectedEmergenc
   // Keep map target updated when detected location coordinates change
   useEffect(() => {
     setMapTargetCenter([userLat, userLng]);
+    setActiveRoute(null);
   }, [userLat, userLng]);
 
   const categories = ['All', 'Cardiac', 'Trauma', 'ICU', 'Neurology', 'Burns', 'Pediatrics'];
+  const radiusOptions = [5, 10, 15, 25];
 
   useEffect(() => {
     fetchHospitals();
-  }, [selectedEmergencyCategory, searchQuery, userLat, userLng]);
+  }, [selectedEmergencyCategory, searchQuery, userLat, userLng, radiusKm]);
+
+  const applyNearbyFilters = (list) => {
+    const seen = new Set();
+    let filtered = list.filter((h) => {
+      if (typeof h.lat !== 'number' || typeof h.lng !== 'number' || Number.isNaN(h.lat) || Number.isNaN(h.lng)) {
+        return false;
+      }
+      if (h.distanceKm > radiusKm) return false;
+      const key = `${(h.name || '').toLowerCase().trim()}_${h.lat.toFixed(3)}_${h.lng.toFixed(3)}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+
+    if (selectedEmergencyCategory && selectedEmergencyCategory !== 'All') {
+      filtered = filtered.filter((h) => h.specialties.includes(selectedEmergencyCategory));
+    }
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      filtered = filtered.filter(
+        (h) => h.name.toLowerCase().includes(q) || (h.address || '').toLowerCase().includes(q)
+      );
+    }
+
+    filtered.sort((a, b) => a.distanceKm - b.distanceKm);
+    return filtered.slice(0, 20);
+  };
+
+  const commitHospitalResults = (list) => {
+    setHospitals(list);
+    setSelectedHospital((prev) => {
+      if (list.length === 0) return null;
+      if (prev && list.some((h) => h.id === prev.id)) return prev;
+      return list[0];
+    });
+  };
 
   const fetchHospitals = async () => {
     setLoading(true);
     try {
-      // 1. Try fetching live real hospitals from backend API with user GPS coordinates
-      let url = `http://localhost:5000/api/hospitals?lat=${userLat}&lng=${userLng}&`;
+      // 1. Fetch live nearby hospitals from backend API within radiusKm
+      let url = `http://localhost:5000/api/hospitals?lat=${userLat}&lng=${userLng}&radius=${radiusKm}&`;
       if (selectedEmergencyCategory && selectedEmergencyCategory !== 'All') {
         url += `specialty=${selectedEmergencyCategory}&`;
       }
@@ -72,22 +139,23 @@ export const HospitalLocator = ({ selectedEmergencyCategory, setSelectedEmergenc
 
       const res = await fetch(url);
       const data = await res.json();
-      if (data.success && data.data && data.data.length > 0) {
-        const withDist = data.data.map(h => {
-          const d = calculateDistanceKm(userLat, userLng, h.lat, h.lng);
-          return {
-            ...h,
-            distanceKm: d,
-            etaMinutes: Math.max(2, Math.round(d * 2.5 + 2))
-          };
-        }).sort((a, b) => a.distanceKm - b.distanceKm);
+      if (data.success && Array.isArray(data.data)) {
+        const withDist = applyNearbyFilters(
+          data.data.map((h) => {
+            const d = calculateDistanceKm(userLat, userLng, h.lat, h.lng);
+            return {
+              ...h,
+              distanceKm: d,
+              etaMinutes: Math.max(2, Math.round(d * 2.5 + 2))
+            };
+          })
+        );
 
-        setHospitals(withDist);
-        if (withDist.length > 0 && !selectedHospital) {
-          setSelectedHospital(withDist[0]);
+        if (withDist.length > 0 || data.source === 'google_places' || data.source === 'overpass_gps' || data.source === 'nominatim_bounded') {
+          commitHospitalResults(withDist);
+          setLoading(false);
+          return;
         }
-        setLoading(false);
-        return;
       }
     } catch (err) {
       console.warn('Backend API offline, using direct OpenStreetMap Overpass & Nominatim search:', err);
@@ -95,7 +163,9 @@ export const HospitalLocator = ({ selectedEmergencyCategory, setSelectedEmergenc
 
     // 2. Fetch live real hospitals directly from OpenStreetMap Overpass API around user's lat/lng
     try {
-      const overpassUrl = `https://overpass-api.de/api/interpreter?data=[out:json][timeout:8];(node["amenity"="hospital"](around:20000,${userLat},${userLng});way["amenity"="hospital"](around:20000,${userLat},${userLng}););out center 15;`;
+      const radiusMeters = Math.round(radiusKm * 1000);
+      const overpassQuery = `[out:json][timeout:8];(nwr["amenity"="hospital"](around:${radiusMeters},${userLat},${userLng});nwr["healthcare"="hospital"](around:${radiusMeters},${userLat},${userLng}););out center 60;`;
+      const overpassUrl = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(overpassQuery)}`;
       const opRes = await fetch(overpassUrl);
       if (opRes.ok) {
         const opData = await opRes.json();
@@ -103,12 +173,14 @@ export const HospitalLocator = ({ selectedEmergencyCategory, setSelectedEmergenc
           const realOverpassHospitals = opData.elements
             .filter(el => el.tags && (el.tags.name || el.tags['name:en']))
             .map((el, idx) => {
-              const hLat = el.lat || (el.center && el.center.lat);
-              const hLng = el.lon || (el.center && el.center.lon);
+              const hLat = el.lat ?? el.center?.lat;
+              const hLng = el.lon ?? el.center?.lon;
               const name = el.tags.name || el.tags['name:en'] || 'Emergency Medical Center';
               const road = el.tags['addr:street'] || el.tags['addr:full'] || el.tags['addr:suburb'] || el.tags['addr:district'] || 'Medical District';
               const city = el.tags['addr:city'] || location.city || '';
-              const phone = el.tags['emergency:phone'] || el.tags.phone || el.tags['contact:phone'] || '+1 (800) 555-0199';
+              const address = road + (city ? `, ${city}` : '');
+              const phone = extractOsmPhone(el.tags);
+              const links = buildGoogleLinks(name, address, hLat, hLng);
               
               const specs = ['Trauma', 'ICU'];
               if (name.toLowerCase().includes('heart') || name.toLowerCase().includes('cardiac') || idx % 2 === 0) specs.push('Cardiac');
@@ -122,13 +194,16 @@ export const HospitalLocator = ({ selectedEmergencyCategory, setSelectedEmergenc
                 id: `real-osm-${el.id || idx}`,
                 name: name,
                 tagline: el.tags.emergency === 'yes' ? '24/7 Level-1 Emergency Trauma Center' : 'Specialized Emergency Hospital & ICU',
-                address: road + (city ? `, ${city}` : ''),
+                address,
                 lat: hLat,
                 lng: hLng,
                 distanceKm: dist,
                 etaMinutes: Math.max(2, Math.round(dist * 2.5 + 2)),
                 emergencyPhone: phone,
                 receptionPhone: phone,
+                phoneSource: phone ? 'osm_verified' : 'unavailable',
+                googleSearchUrl: links.googleSearchUrl,
+                googleMapsUrl: links.googleMapsUrl,
                 rating: (4.6 + (idx % 4) * 0.1).toFixed(1),
                 reviewsCount: 650 + idx * 140,
                 specialties: Array.from(new Set(specs)),
@@ -140,19 +215,9 @@ export const HospitalLocator = ({ selectedEmergencyCategory, setSelectedEmergenc
               };
             });
 
-          if (realOverpassHospitals.length > 0) {
-            let filtered = realOverpassHospitals;
-            if (selectedEmergencyCategory && selectedEmergencyCategory !== 'All') {
-              filtered = filtered.filter(h => h.specialties.includes(selectedEmergencyCategory));
-            }
-            if (searchQuery) {
-              const q = searchQuery.toLowerCase();
-              filtered = filtered.filter(h => h.name.toLowerCase().includes(q) || h.address.toLowerCase().includes(q));
-            }
-            filtered.sort((a, b) => a.distanceKm - b.distanceKm);
-
-            setHospitals(filtered);
-            if (filtered.length > 0) setSelectedHospital(filtered[0]);
+          const filtered = applyNearbyFilters(realOverpassHospitals);
+          if (filtered.length > 0) {
+            commitHospitalResults(filtered);
             setLoading(false);
             return;
           }
@@ -162,9 +227,12 @@ export const HospitalLocator = ({ selectedEmergencyCategory, setSelectedEmergenc
       console.warn('Overpass fetch error, trying Nominatim real hospital search:', opErr);
     }
 
-    // 3. Fast OpenStreetMap Nominatim Real Hospital Search
+    // 3. Bounded OpenStreetMap Nominatim Real Hospital Search within user's radius viewbox
     try {
-      const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&q=hospital&lat=${userLat}&lon=${userLng}&limit=10`;
+      const latDelta = radiusKm / 111.32;
+      const lngDelta = radiusKm / (111.32 * Math.max(0.1, Math.cos(userLat * (Math.PI / 180))));
+      const viewbox = `${userLng - lngDelta},${userLat + latDelta},${userLng + lngDelta},${userLat - latDelta}`;
+      const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&q=hospital&viewbox=${viewbox}&bounded=1&extratags=1&limit=25`;
       const nomRes = await fetch(nomUrl);
       if (nomRes.ok) {
         const nomData = await nomRes.json();
@@ -173,24 +241,29 @@ export const HospitalLocator = ({ selectedEmergencyCategory, setSelectedEmergenc
             const hLat = parseFloat(item.lat);
             const hLng = parseFloat(item.lon);
             const rawName = item.display_name.split(',')[0];
-            const address = item.display_name.split(',').slice(1, 3).join(',');
+            const address = item.display_name.split(',').slice(1, 3).join(',') || location.address || 'Emergency Response Zone';
             const dist = calculateDistanceKm(userLat, userLng, hLat, hLng);
+            const phone = extractOsmPhone(item.extratags);
+            const links = buildGoogleLinks(rawName, address, hLat, hLng);
 
             const specs = ['Trauma', 'ICU'];
             if (idx % 2 === 0) specs.push('Cardiac');
             if (idx % 3 === 0) specs.push('Neurology');
 
             return {
-              id: `real-nom-${idx}`,
+              id: `real-nom-${item.place_id || idx}`,
               name: rawName || `${location.city || 'Emergency'} Medical Center`,
               tagline: '24/7 Level-1 Emergency & Critical Care Hospital',
-              address: address || location.address || 'Emergency Response Zone',
+              address,
               lat: hLat,
               lng: hLng,
               distanceKm: dist,
               etaMinutes: Math.max(2, Math.round(dist * 2.5 + 2)),
-              emergencyPhone: `+1 (800) 555-0${100 + idx}`,
-              receptionPhone: `+1 (800) 555-0${101 + idx}`,
+              emergencyPhone: phone,
+              receptionPhone: phone,
+              phoneSource: phone ? 'osm_verified' : 'unavailable',
+              googleSearchUrl: links.googleSearchUrl,
+              googleMapsUrl: links.googleMapsUrl,
               rating: (4.7 + (idx % 3) * 0.1).toFixed(1),
               reviewsCount: 780 + idx * 95,
               specialties: Array.from(new Set(specs)),
@@ -202,14 +275,9 @@ export const HospitalLocator = ({ selectedEmergencyCategory, setSelectedEmergenc
             };
           });
 
-          if (nomHospitals.length > 0) {
-            let filtered = nomHospitals;
-            if (selectedEmergencyCategory && selectedEmergencyCategory !== 'All') {
-              filtered = filtered.filter(h => h.specialties.includes(selectedEmergencyCategory));
-            }
-            filtered.sort((a, b) => a.distanceKm - b.distanceKm);
-            setHospitals(filtered);
-            if (filtered.length > 0) setSelectedHospital(filtered[0]);
+          const filtered = applyNearbyFilters(nomHospitals);
+          if (filtered.length > 0) {
+            commitHospitalResults(filtered);
             setLoading(false);
             return;
           }
@@ -228,8 +296,8 @@ export const HospitalLocator = ({ selectedEmergencyCategory, setSelectedEmergenc
         address: 'Sri Aurobindo Marg, Ansari Nagar, New Delhi, 110029',
         lat: 28.5672,
         lng: 77.2100,
-        emergencyPhone: '+91 11 2658 8500',
-        receptionPhone: '+91 11 2658 8700',
+        emergencyPhone: '+91 11 2673 1000',
+        receptionPhone: '+91 11 2673 1237',
         rating: 4.9,
         reviewsCount: 4820,
         specialties: ['Trauma', 'Cardiac', 'ICU', 'Neurology', 'Burns', 'Pediatrics'],
@@ -246,8 +314,8 @@ export const HospitalLocator = ({ selectedEmergencyCategory, setSelectedEmergenc
         address: 'Ring Road, Opposite AIIMS, New Delhi, 110029',
         lat: 28.5685,
         lng: 77.2065,
-        emergencyPhone: '+91 11 2616 5060',
-        receptionPhone: '+91 11 2616 5000',
+        emergencyPhone: '+91 11 2619 4690',
+        receptionPhone: '+91 11 2616 5060',
         rating: 4.7,
         reviewsCount: 3290,
         specialties: ['Burns', 'Trauma', 'ICU', 'General'],
@@ -264,8 +332,8 @@ export const HospitalLocator = ({ selectedEmergencyCategory, setSelectedEmergenc
         address: '1, 2 Press Enclave Marg, Saket, New Delhi, 110017',
         lat: 28.5284,
         lng: 77.2127,
-        emergencyPhone: '+91 11 2651 5050',
-        receptionPhone: '+91 11 6642 2222',
+        emergencyPhone: '+91 11 4055 4055',
+        receptionPhone: '+91 92688 80303',
         rating: 4.8,
         reviewsCount: 2910,
         specialties: ['Cardiac', 'Neurology', 'ICU', 'Trauma'],
@@ -300,8 +368,8 @@ export const HospitalLocator = ({ selectedEmergencyCategory, setSelectedEmergenc
         address: 'Mathura Road, Sarita Vihar, New Delhi, 110076',
         lat: 28.5393,
         lng: 77.2831,
-        emergencyPhone: '+91 11 2692 5858',
-        receptionPhone: '+91 11 2692 5800',
+        emergencyPhone: '+91 11 2692 5888',
+        receptionPhone: '+91 11 2692 5858',
         rating: 4.8,
         reviewsCount: 3840,
         specialties: ['Pediatrics', 'Cardiac', 'Neurology', 'ICU', 'Trauma'],
@@ -349,27 +417,18 @@ export const HospitalLocator = ({ selectedEmergencyCategory, setSelectedEmergenc
       }
     ];
 
-    let filtered = realHospitalsDatabase.map(h => {
-      const d = calculateDistanceKm(userLat, userLng, h.lat, h.lng);
-      return {
-        ...h,
-        distanceKm: d,
-        etaMinutes: Math.max(2, Math.round(d * 2.5 + 2))
-      };
-    });
+    const filtered = applyNearbyFilters(
+      realHospitalsDatabase.map(h => {
+        const d = calculateDistanceKm(userLat, userLng, h.lat, h.lng);
+        return {
+          ...h,
+          distanceKm: d,
+          etaMinutes: Math.max(2, Math.round(d * 2.5 + 2))
+        };
+      })
+    );
 
-    if (selectedEmergencyCategory && selectedEmergencyCategory !== 'All') {
-      filtered = filtered.filter(h => h.specialties.includes(selectedEmergencyCategory));
-    }
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      filtered = filtered.filter(h => h.name.toLowerCase().includes(q) || h.address.toLowerCase().includes(q));
-    }
-
-    filtered.sort((a, b) => a.distanceKm - b.distanceKm);
-
-    setHospitals(filtered);
-    if (filtered.length > 0) setSelectedHospital(filtered[0]);
+    commitHospitalResults(filtered);
     setLoading(false);
   };
 
@@ -403,8 +462,26 @@ export const HospitalLocator = ({ selectedEmergencyCategory, setSelectedEmergenc
             </p>
           </div>
 
-          {/* Search & Category Filter Controls */}
+          {/* Search, Radius & Category Filter Controls */}
           <div className="flex flex-col sm:flex-row items-center gap-3">
+            <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-xl px-2 py-1 shadow-sm">
+              <MapPin className="w-3.5 h-3.5 text-red-600 shrink-0" />
+              <span className="text-[11px] font-bold text-slate-500 uppercase">Within:</span>
+              {radiusOptions.map((r) => (
+                <button
+                  key={r}
+                  onClick={() => setRadiusKm(r)}
+                  className={`px-2 py-1 rounded-lg text-xs font-extrabold transition-all ${
+                    radiusKm === r
+                      ? 'bg-red-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  {r} km
+                </button>
+              ))}
+            </div>
+
             <div className="relative w-full sm:w-64">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
               <input
@@ -449,10 +526,30 @@ export const HospitalLocator = ({ selectedEmergencyCategory, setSelectedEmergenc
                 <p className="text-xs font-bold text-slate-500">Locating Nearest Specialized Emergency Centers...</p>
               </div>
             ) : hospitals.length === 0 ? (
-              <div className="p-8 text-center bg-white rounded-3xl border border-slate-200">
-                <AlertTriangle className="w-8 h-8 text-amber-500 mx-auto mb-2" />
-                <h4 className="font-bold text-sm text-slate-800">No Hospitals Found</h4>
-                <p className="text-xs text-slate-500 mt-1">Try clearing filters or adjusting search terms.</p>
+              <div className="p-8 text-center bg-white rounded-3xl border border-slate-200 space-y-3">
+                <AlertTriangle className="w-8 h-8 text-amber-500 mx-auto" />
+                <h4 className="font-bold text-sm text-slate-800">
+                  No Hospitals Found Within {radiusKm} km
+                </h4>
+                <p className="text-xs text-slate-500">
+                  Showing results near <strong className="text-slate-700">{location.city || 'your location'}</strong>. Try expanding your radius or re-detecting your live GPS.
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  {radiusKm < 25 && (
+                    <button
+                      onClick={() => setRadiusKm(25)}
+                      className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold rounded-xl shadow-sm"
+                    >
+                      Expand to 25 km
+                    </button>
+                  )}
+                  <button
+                    onClick={() => detectLocation()}
+                    className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-extrabold rounded-xl shadow-sm"
+                  >
+                    Re-detect GPS
+                  </button>
+                </div>
               </div>
             ) : (
               hospitals.map((hosp) => {
@@ -496,23 +593,37 @@ export const HospitalLocator = ({ selectedEmergencyCategory, setSelectedEmergenc
                     </div>
 
                     <div className="flex items-center gap-2 pt-1">
-                      <a
-                        href={`tel:${hosp.emergencyPhone}`}
-                        onClick={(e) => e.stopPropagation()}
-                        className="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold rounded-xl flex items-center justify-center gap-1.5 shadow-md"
-                      >
-                        <PhoneCall className="w-3.5 h-3.5" />
-                        <span>Emergency Call ({hosp.emergencyPhone})</span>
-                      </a>
+                      {hosp.emergencyPhone ? (
+                        <a
+                          href={`tel:${hosp.emergencyPhone}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold rounded-xl flex items-center justify-center gap-1.5 shadow-md px-2"
+                        >
+                          <PhoneCall className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">Call {hosp.emergencyPhone}</span>
+                        </a>
+                      ) : (
+                        <a
+                          href={hosp.googleSearchUrl || buildGoogleLinks(hosp.name, hosp.address, hosp.lat, hosp.lng).googleSearchUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="flex-1 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold rounded-xl flex items-center justify-center gap-1.5 shadow-md px-2"
+                          title="Look up verified hospital phone number on Google"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                          <span>Get Number on Google</span>
+                        </a>
+                      )}
 
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
                           handleShowDirections(hosp);
                         }}
-                        className="flex-1 py-2 bg-slate-800 hover:bg-slate-700 text-white text-xs font-extrabold rounded-xl flex items-center justify-center gap-1.5 shadow-md border border-slate-600"
+                        className="flex-1 py-2 bg-slate-800 hover:bg-slate-700 text-white text-xs font-extrabold rounded-xl flex items-center justify-center gap-1.5 shadow-md border border-slate-600 px-2"
                       >
-                        <Navigation className="w-3.5 h-3.5 text-red-400" />
+                        <Navigation className="w-3.5 h-3.5 text-red-400 shrink-0" />
                         <span>Map Route</span>
                       </button>
                     </div>
@@ -636,12 +747,23 @@ export const HospitalLocator = ({ selectedEmergencyCategory, setSelectedEmergenc
                             <span>|</span>
                             <span>ICU: {hosp.bedsAvailable.icu} Beds</span>
                           </div>
-                          <a
-                            href={`tel:${hosp.emergencyPhone}`}
-                            className="block mt-2 px-2 py-1 bg-red-600 text-white font-bold text-center rounded text-[11px]"
-                          >
-                            📞 Call {hosp.emergencyPhone}
-                          </a>
+                          {hosp.emergencyPhone ? (
+                            <a
+                              href={`tel:${hosp.emergencyPhone}`}
+                              className="block mt-2 px-2 py-1 bg-red-600 text-white font-bold text-center rounded text-[11px]"
+                            >
+                              📞 Call {hosp.emergencyPhone}
+                            </a>
+                          ) : (
+                            <a
+                              href={hosp.googleSearchUrl || buildGoogleLinks(hosp.name, hosp.address, hosp.lat, hosp.lng).googleSearchUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="block mt-2 px-2 py-1 bg-amber-600 text-white font-bold text-center rounded text-[11px]"
+                            >
+                              🔍 Get Number on Google
+                            </a>
+                          )}
                         </div>
                       </Popup>
                     </Marker>
@@ -666,13 +788,34 @@ export const HospitalLocator = ({ selectedEmergencyCategory, setSelectedEmergenc
                     <p className="text-xs text-slate-300 font-medium">{selectedHospital.address}</p>
                   </div>
 
-                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                    {selectedHospital.emergencyPhone ? (
+                      <a
+                        href={`tel:${selectedHospital.emergencyPhone}`}
+                        className="flex-1 sm:flex-initial px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs rounded-xl shadow-md flex items-center justify-center gap-1.5"
+                      >
+                        <PhoneCall className="w-3.5 h-3.5" />
+                        <span>Call {selectedHospital.emergencyPhone}</span>
+                      </a>
+                    ) : (
+                      <a
+                        href={selectedHospital.googleSearchUrl || buildGoogleLinks(selectedHospital.name, selectedHospital.address, selectedHospital.lat, selectedHospital.lng).googleSearchUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex-1 sm:flex-initial px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-xs rounded-xl shadow-md flex items-center justify-center gap-1.5"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Get Number on Google</span>
+                      </a>
+                    )}
                     <a
-                      href={`tel:${selectedHospital.emergencyPhone}`}
-                      className="flex-1 sm:flex-initial px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs rounded-xl shadow-md flex items-center justify-center gap-1.5"
+                      href={selectedHospital.googleMapsUrl || buildGoogleLinks(selectedHospital.name, selectedHospital.address, selectedHospital.lat, selectedHospital.lng).googleMapsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs rounded-xl border border-slate-700 flex items-center justify-center gap-1.5"
                     >
-                      <PhoneCall className="w-3.5 h-3.5" />
-                      <span>Call {selectedHospital.emergencyPhone}</span>
+                      <ExternalLink className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Google Maps</span>
                     </a>
                   </div>
                 </div>
